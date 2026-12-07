@@ -1,0 +1,287 @@
+import { type ComponentRef, useRef, useState } from 'react';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+
+import { BlueGradientButton } from '@/components/ui/BlueGradientButton';
+import { GlassCard } from '@/components/ui/GlassCard';
+import { Icon3D } from '@/components/ui/Icon3D';
+import { FontFamily, Radii, Spacing } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
+import { PRODUCT_CATEGORIES } from '@/types/checklist';
+
+interface ChecklistFormProps {
+  onAdd: (input: {
+    name: string;
+    quantity: number;
+    weight: string | null;
+    weightKg: number | null;
+    category: string;
+  }) => void;
+}
+
+export function ChecklistForm({ onAdd }: ChecklistFormProps) {
+  const theme = useTheme();
+  const [name, setName] = useState('');
+  const [quantityText, setQuantityText] = useState('');
+  const [weightText, setWeightText] = useState('');
+  const [category, setCategory] = useState<string>(PRODUCT_CATEGORIES[0]);
+  const [error, setError] = useState<string | null>(null);
+  const quantityInputRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const weightInputRef = useRef<ComponentRef<typeof TextInput>>(null);
+
+  const handleSubmit = () => {
+    const trimmedName = name.trim();
+    if (!trimmedName) {
+      setError('Please enter a product name.');
+      return;
+    }
+
+    const rawQty = quantityText.trim();
+    const parsedQty = rawQty === '' ? 1 : Number(rawQty.replace(',', '.'));
+    if (!Number.isFinite(parsedQty) || parsedQty <= 0) {
+      setError('Quantity must be a number greater than 0.');
+      return;
+    }
+
+    const trimmedWeight = weightText.trim();
+
+    onAdd({
+      name: trimmedName,
+      quantity: parsedQty,
+      weight: trimmedWeight.length > 0 ? trimmedWeight : null,
+      weightKg: null,
+      category,
+    });
+    setName('');
+    setQuantityText('');
+    setWeightText('');
+    setError(null);
+  };
+
+  return (
+    <GlassCard style={styles.container}>
+      <View style={styles.headerRow}>
+        <Icon3D name="basket" size="sm" tone="terracotta" />
+        <Text style={[styles.sectionTitle, { color: theme.text }]}>Add Product to Basket</Text>
+      </View>
+
+      <View style={styles.fieldGroup}>
+        <Text style={[styles.label, { color: theme.textSecondary }]}>Product Name</Text>
+        <TextInput
+          value={name}
+          onChangeText={(value) => {
+            setName(value);
+            if (error) setError(null);
+          }}
+          placeholder="e.g., Basmati Rice, Fresh Tomatoes, Milk"
+          placeholderTextColor={theme.textSecondary}
+          returnKeyType="next"
+          onSubmitEditing={() => quantityInputRef.current?.focus()}
+          style={[
+            styles.input,
+            {
+              backgroundColor: theme.inputBg,
+              color: theme.text,
+              borderColor: theme.border,
+            },
+          ]}
+          accessibilityLabel="Product name"
+        />
+      </View>
+
+      <View style={styles.fieldGroup}>
+        <Text style={[styles.label, { color: theme.textSecondary }]}>Category</Text>
+        <View style={styles.categoryRow}>
+          {PRODUCT_CATEGORIES.map((cat) => {
+            const isSelected = category === cat;
+            return (
+              <Pressable
+                key={cat}
+                onPress={() => setCategory(cat)}
+                style={({ pressed }) => [
+                  styles.categoryChip,
+                  {
+                    backgroundColor: isSelected ? theme.secondaryBg : theme.backgroundElement,
+                    borderColor: isSelected ? theme.secondary : 'transparent',
+                  },
+                  pressed && styles.pressed,
+                ]}
+                accessibilityRole="button"
+                accessibilityState={{ selected: isSelected }}
+                accessibilityLabel={`Category ${cat}`}>
+                <Text
+                  style={[
+                    styles.categoryChipText,
+                    { color: isSelected ? theme.secondary : theme.textSecondary },
+                  ]}>
+                  {cat}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
+
+      <View style={styles.bottomRow}>
+        <View style={styles.qtyFieldGroup}>
+          <Text style={[styles.label, { color: theme.textSecondary }]}>Quantity</Text>
+          <TextInput
+            ref={quantityInputRef}
+            value={quantityText}
+            onChangeText={(value) => {
+              setQuantityText(value);
+              if (error) setError(null);
+            }}
+            placeholder="1"
+            placeholderTextColor={theme.textSecondary}
+            keyboardType="decimal-pad"
+            returnKeyType="next"
+            onSubmitEditing={() => weightInputRef.current?.focus()}
+            style={[
+              styles.input,
+              {
+                backgroundColor: theme.inputBg,
+                color: theme.text,
+                borderColor: theme.border,
+              },
+            ]}
+            accessibilityLabel="Quantity"
+          />
+        </View>
+
+        <View style={styles.weightFieldGroup}>
+          <Text style={[styles.label, { color: theme.textSecondary }]}>Weight (Optional)</Text>
+          <TextInput
+            ref={weightInputRef}
+            value={weightText}
+            onChangeText={(value) => {
+              setWeightText(value);
+              if (error) setError(null);
+            }}
+            placeholder="e.g. 500 g, 2 kg, 1 L"
+            placeholderTextColor={theme.textSecondary}
+            keyboardType="default"
+            autoCapitalize="none"
+            returnKeyType="done"
+            onSubmitEditing={handleSubmit}
+            style={[
+              styles.input,
+              {
+                backgroundColor: theme.inputBg,
+                color: theme.text,
+                borderColor: theme.border,
+              },
+            ]}
+            accessibilityLabel="Weight with unit, optional"
+          />
+        </View>
+
+        <BlueGradientButton
+          onPress={handleSubmit}
+          height={46}
+          borderRadius={Radii.button}
+          style={styles.addButton}
+          accessibilityRole="button"
+          accessibilityLabel="Add product to checklist">
+          <Icon3D name="plus" size="xs" tone="espresso" />
+          <Text style={[styles.addButtonText, { color: theme.primaryText }]}>Add</Text>
+        </BlueGradientButton>
+      </View>
+
+      {error ? (
+        <Text style={[styles.errorText, { color: theme.danger }]} accessibilityLiveRegion="polite">
+          {error}
+        </Text>
+      ) : null}
+    </GlassCard>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    borderRadius: Radii.card,
+    borderWidth: 1,
+    padding: Spacing.three + 2,
+    gap: 12,
+  },
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+  },
+  sectionTitle: {
+    fontFamily: FontFamily.bold,
+    fontSize: 16,
+    includeFontPadding: false,
+  },
+  fieldGroup: {
+    gap: 6,
+  },
+  categoryRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  categoryChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: Radii.chip,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  categoryChipText: {
+    fontFamily: FontFamily.semibold,
+    fontSize: 13,
+    includeFontPadding: false,
+  },
+  qtyFieldGroup: {
+    flex: 0.85,
+    gap: 6,
+  },
+  weightFieldGroup: {
+    flex: 1.4,
+    gap: 6,
+  },
+  label: {
+    fontFamily: FontFamily.semibold,
+    fontSize: 11,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  input: {
+    height: 46,
+    borderRadius: Radii.input,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    fontFamily: FontFamily.medium,
+    fontSize: 14,
+  },
+  bottomRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 10,
+  },
+  addButton: {
+    height: 46,
+    paddingHorizontal: 14,
+    borderRadius: Radii.button,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    minWidth: 90,
+  },
+  addButtonText: {
+    fontFamily: FontFamily.bold,
+    fontSize: 15,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
+  },
+  pressed: {
+    opacity: 0.8,
+  },
+  errorText: {
+    fontFamily: FontFamily.semibold,
+    fontSize: 13,
+  },
+});

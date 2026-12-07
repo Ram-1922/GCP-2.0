@@ -1,0 +1,827 @@
+import { router } from 'expo-router';
+import { useCallback, useMemo, useState } from 'react';
+import {
+  ActivityIndicator,
+  FlatList,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { AmbientBackground } from '@/components/AmbientBackground';
+import { AddPaymentModal } from '@/components/checklist/AddPaymentModal';
+import { ChecklistForm } from '@/components/checklist/ChecklistForm';
+import { ChecklistItemCard } from '@/components/checklist/ChecklistItemCard';
+import { ConfirmDeleteModal } from '@/components/checklist/ConfirmDeleteModal';
+import { EditItemModal } from '@/components/checklist/EditItemModal';
+import { FinishChecklistModal } from '@/components/checklist/FinishChecklistModal';
+import { PurchasePriceModal } from '@/components/checklist/PurchasePriceModal';
+import { SearchAndSortBar } from '@/components/checklist/SearchAndSortBar';
+import { MenuButton } from '@/components/menu/MenuButton';
+import { WorkspaceBanner } from '@/components/menu/WorkspaceBanner';
+import { BlueGradientButton } from '@/components/ui/BlueGradientButton';
+import { GlassCard } from '@/components/ui/GlassCard';
+import { Icon3D } from '@/components/ui/Icon3D';
+import { PaymentModeBadge } from '@/components/ui/PaymentModeBadge';
+import { BottomTabInset, FontFamily, IosShadow, MaxContentWidth, Radii, Spacing } from '@/constants/theme';
+import { useAuth } from '@/context/AuthContext';
+import { useChecklistContext } from '@/context/ChecklistContext';
+import { useTheme } from '@/hooks/use-theme';
+import { CategoryFilter, ChecklistItem, SortOption, StatusFilter } from '@/types/checklist';
+import {
+  filterAndSortItems,
+  formatPrice,
+  formatWeightKg,
+  getChecklistStats,
+  getInBillCategorySummary,
+} from '@/utils/checklist-helpers';
+
+const ItemSeparator = () => <View style={styles.itemSeparator} />;
+const itemKeyExtractor = (item: ChecklistItem) => item.id;
+
+export default function ChecklistScreen() {
+  const theme = useTheme();
+  const safeAreaInsets = useSafeAreaInsets();
+  const { activePermissions } = useAuth();
+  const {
+    checklists,
+    activeChecklist,
+    isLoaded,
+    createChecklist,
+    addPaymentToChecklist,
+    selectChecklist,
+    completeChecklist,
+    addItem,
+    updateItem,
+    incrementQuantity,
+    deleteItem,
+    markAsPurchased,
+    markAsUnpurchased,
+  } = useChecklistContext();
+
+  const canCreateOrFinish =
+    activePermissions.canDoAll || activePermissions.canCreateChecklist;
+  const canAddOrEditItems = activePermissions.canDoAll || activePermissions.canAddItems;
+  const canPurchaseItems = activePermissions.canDoAll || activePermissions.canPurchase;
+
+  const [searchQuery, setSearchQuery] = useState('');
+  const [sortOption, setSortOption] = useState<SortOption>('newest');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>('all');
+
+  const [editingItem, setEditingItem] = useState<ChecklistItem | null>(null);
+  const [purchasingItem, setPurchasingItem] = useState<ChecklistItem | null>(null);
+  const [deletingItem, setDeletingItem] = useState<ChecklistItem | null>(null);
+  const [showAddPaymentModal, setShowAddPaymentModal] = useState(false);
+  const [showFinishModal, setShowFinishModal] = useState(false);
+
+  const activeLists = useMemo(
+    () => checklists.filter((list) => !list.isCompleted),
+    [checklists]
+  );
+
+  const stats = useMemo(() => {
+    if (!activeChecklist) {
+      return {
+        totalItems: 0,
+        purchasedCount: 0,
+        pendingCount: 0,
+        totalSpent: 0,
+        directItemsSpent: 0,
+        categoryInBillSpent: 0,
+        overallBudget: 0,
+        remainingAmount: 0,
+        totalKg: 0,
+      };
+    }
+    return getChecklistStats(activeChecklist);
+  }, [activeChecklist]);
+
+  const handleFinishPress = () => {
+    if (!activeChecklist) return;
+    const inBillGroups = getInBillCategorySummary(activeChecklist);
+    if (inBillGroups.length > 0) {
+      setShowFinishModal(true);
+      return;
+    }
+    completeChecklist(activeChecklist.id);
+    router.navigate('/history');
+  };
+
+  const visibleItems = useMemo(() => {
+    if (!activeChecklist) return [];
+    return filterAndSortItems(
+      activeChecklist.items,
+      searchQuery,
+      sortOption,
+      statusFilter,
+      categoryFilter
+    );
+  }, [activeChecklist, searchQuery, sortOption, statusFilter, categoryFilter]);
+
+  const topPadding =
+    Platform.OS === 'web' ? Spacing.six + Spacing.three : safeAreaInsets.top + Spacing.three;
+  const bottomPadding = safeAreaInsets.bottom + BottomTabInset + Spacing.four;
+
+  if (!isLoaded) {
+    return (
+      <View style={[styles.centeredScreen, { backgroundColor: theme.background }]}>
+        <AmbientBackground />
+        <ActivityIndicator size="small" color={theme.primary} />
+        <Text style={[styles.emptySubtitle, { color: theme.textSecondary }]}>
+          Loading checklist...
+        </Text>
+      </View>
+    );
+  }
+
+  if (!activeChecklist) {
+    return (
+      <View
+        style={[
+          styles.centeredScreen,
+          {
+            backgroundColor: theme.background,
+            paddingTop: topPadding,
+            paddingBottom: bottomPadding,
+            paddingHorizontal: Spacing.four,
+          },
+        ]}>
+        <AmbientBackground />
+        <View style={styles.emptyTopBar}>
+          <MenuButton />
+        </View>
+        <View style={styles.emptyBannerWrap}>
+          <WorkspaceBanner />
+        </View>
+        <View
+          style={[
+            styles.noListCard,
+            IosShadow,
+            {
+              backgroundColor: theme.card,
+              borderColor: theme.border,
+            },
+          ]}>
+          <Icon3D name="checklist" size="xl" tone="terracotta" />
+          <Text style={[styles.noListTitle, { color: theme.text }]}>No Active Checklist</Text>
+          <Text style={[styles.emptySubtitle, { color: theme.textSecondary }]}>
+            {canCreateOrFinish
+              ? 'Create a checklist with your starting budget on the Home tab, or start a quick grocery list here.'
+              : 'No active checklists are available in this workspace.'}
+          </Text>
+
+          <View style={styles.noListActions}>
+            <Pressable
+              onPress={() => router.navigate('/')}
+              style={({ pressed }) => [
+                styles.noListBtn,
+                { backgroundColor: theme.backgroundElement },
+                pressed && styles.pressed,
+              ]}>
+              <Text style={[styles.noListBtnText, { color: theme.text }]}>Go to Home</Text>
+            </Pressable>
+
+            {canCreateOrFinish ? (
+              <BlueGradientButton
+                onPress={() =>
+                  createChecklist({
+                    title: 'Daily Groceries',
+                    initialPayment: 0,
+                    paymentMethod: 'cash',
+                  })
+                }
+                height={44}
+                borderRadius={Radii.button}
+                style={styles.noListBtn}>
+                <Text style={[styles.noListBtnText, { color: theme.primaryText }]}>
+                  Quick Start List
+                </Text>
+              </BlueGradientButton>
+            ) : null}
+          </View>
+        </View>
+      </View>
+    );
+  }
+
+  const activeChecklistId = activeChecklist?.id ?? '';
+
+  const handleAddItem = useCallback(
+    (input: {
+      name: string;
+      quantity: number;
+      weight?: string | null;
+      weightKg: number | null;
+      category?: string;
+    }) => {
+      if (activeChecklistId) {
+        addItem(activeChecklistId, input);
+      }
+    },
+    [activeChecklistId, addItem]
+  );
+
+  const handleIncrementQty = useCallback(
+    (id: string) => {
+      if (activeChecklistId) {
+        incrementQuantity(activeChecklistId, id, 1);
+      }
+    },
+    [activeChecklistId, incrementQuantity]
+  );
+
+  const renderChecklistItem = useCallback(
+    ({ item }: { item: ChecklistItem }) => (
+      <ChecklistItemCard
+        item={item}
+        canPurchase={canPurchaseItems}
+        canManageItems={canAddOrEditItems}
+        onEdit={setEditingItem}
+        onAddQuantity={handleIncrementQty}
+        onDelete={setDeletingItem}
+        onPurchasePress={setPurchasingItem}
+      />
+    ),
+    [canPurchaseItems, canAddOrEditItems, handleIncrementQty]
+  );
+
+  const isOverBudget = stats.remainingAmount < 0;
+
+  const listHeader = (
+    <View style={styles.headerContent}>
+      <View style={styles.utilityTopRow}>
+        <View
+          style={[
+            styles.eyebrowPill,
+            { backgroundColor: theme.secondaryBg, borderColor: theme.secondaryBorder },
+          ]}>
+          <View style={[styles.eyebrowDot, { backgroundColor: theme.secondary }]} />
+          <Text style={[styles.utilityEyebrow, { color: theme.secondary }]}>
+            ACTIVE CHECKLIST
+          </Text>
+        </View>
+        <MenuButton />
+      </View>
+
+      <WorkspaceBanner />
+
+      {activeLists.length > 1 ? (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.switcherRow}>
+          {activeLists.map((list) => {
+            const isSelected = list.id === activeChecklist.id;
+            return (
+              <Pressable
+                key={list.id}
+                onPress={() => selectChecklist(list.id)}
+                style={({ pressed }) => [
+                  styles.switcherPill,
+                  {
+                    backgroundColor: isSelected ? theme.primary : theme.card,
+                    borderColor: isSelected ? theme.primary : theme.border,
+                  },
+                  pressed && styles.pressed,
+                ]}>
+                <Text
+                  style={[
+                    styles.switcherText,
+                    { color: isSelected ? theme.primaryText : theme.text },
+                  ]}
+                  numberOfLines={1}>
+                  {list.title}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      ) : null}
+
+      <View
+        style={[
+          styles.checklistHeaderCard,
+          IosShadow,
+          {
+            backgroundColor: theme.card,
+            borderColor: theme.border,
+            borderLeftColor: theme.secondary,
+          },
+        ]}>
+        <View style={styles.titleTextGroup}>
+          <View style={styles.topPillsRow}>
+            <PaymentModeBadge method={activeChecklist.paymentMethod} />
+          </View>
+          <Text style={[styles.screenTitle, { color: theme.text }]} numberOfLines={2}>
+            {activeChecklist.title}
+          </Text>
+          <Text style={[styles.headerDescText, { color: theme.textSecondary }]}>
+            {stats.purchasedCount} of {stats.totalItems} items purchased • Remaining{' '}
+            {formatPrice(stats.remainingAmount)}
+          </Text>
+        </View>
+
+        {canCreateOrFinish ? (
+          <View style={styles.headerButtonsRow}>
+            <Pressable
+              onPress={handleFinishPress}
+              style={({ pressed }) => [
+                styles.finishButton,
+                { backgroundColor: theme.successBg, borderColor: theme.cashGreenBorder },
+                pressed && styles.pressed,
+              ]}>
+              <Icon3D name="check" size="xs" tone="sage" />
+              <Text style={[styles.finishButtonText, { color: theme.success }]}>Finish</Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() => setShowAddPaymentModal(true)}
+              style={({ pressed }) => [
+                styles.addBudgetChip,
+                { backgroundColor: theme.secondaryBg, borderColor: theme.secondaryBorder },
+                pressed && styles.pressed,
+              ]}>
+              <Icon3D name="wallet" size="xs" tone="slate" />
+              <Text style={[styles.addBudgetChipText, { color: theme.secondary }]}>
+                Add Payment
+              </Text>
+            </Pressable>
+          </View>
+        ) : null}
+      </View>
+
+      {/* Budget & Items Overview Card */}
+      <GlassCard style={styles.summaryCard}>
+        <View style={styles.summaryRow}>
+          <View
+            style={[
+              styles.summaryCell,
+              {
+                backgroundColor: theme.secondaryBg,
+                borderColor: theme.secondaryBorder,
+                borderWidth: 1,
+              },
+            ]}>
+            <Text style={[styles.summaryLabel, { color: theme.secondary }]}>No. of Items</Text>
+            <Text style={[styles.summaryValue, { color: theme.secondary }]}>
+              {stats.purchasedCount}/{stats.totalItems}
+            </Text>
+          </View>
+
+          <View style={[styles.summaryCell, { backgroundColor: theme.inputBg }]}>
+            <Text style={[styles.summaryLabel, { color: theme.textSecondary }]}>
+              Overall Budget
+            </Text>
+            <Text style={[styles.summaryValue, { color: theme.text }]}>
+              {formatPrice(stats.overallBudget)}
+            </Text>
+          </View>
+        </View>
+
+        <View style={styles.summaryRow}>
+          <View style={[styles.summaryCell, { backgroundColor: theme.primaryBg }]}>
+            <Text style={[styles.summaryLabel, { color: theme.primary }]}>Purchased Amount</Text>
+            <Text style={[styles.summaryValue, { color: theme.primary }]}>
+              {formatPrice(stats.totalSpent)}
+            </Text>
+          </View>
+
+          <View
+            style={[
+              styles.summaryCell,
+              { backgroundColor: isOverBudget ? theme.dangerBg : theme.successBg },
+            ]}>
+            <Text
+              style={[
+                styles.summaryLabel,
+                { color: isOverBudget ? theme.danger : theme.success },
+              ]}>
+              Remaining Amount
+            </Text>
+            <Text
+              style={[
+                styles.summaryValue,
+                { color: isOverBudget ? theme.danger : theme.success },
+              ]}>
+              {formatPrice(stats.remainingAmount)}
+            </Text>
+          </View>
+        </View>
+
+        {stats.totalKg > 0 ? (
+          <View style={[styles.weightFooter, { borderTopColor: theme.border }]}>
+            <Text style={[styles.weightFooterText, { color: theme.weight }]}>
+              Total Weight Logged: {formatWeightKg(stats.totalKg)}
+            </Text>
+          </View>
+        ) : null}
+      </GlassCard>
+
+      {canAddOrEditItems ? (
+        <ChecklistForm onAdd={handleAddItem} />
+      ) : (
+        <View
+          style={[
+            styles.purchaseOnlyCard,
+            { backgroundColor: theme.card, borderColor: theme.border },
+          ]}>
+          <Text style={[styles.purchaseOnlyTitle, { color: theme.text }]}>
+            Purchase-Only Permission
+          </Text>
+          <Text style={[styles.purchaseOnlySub, { color: theme.textSecondary }]}>
+            You can tap Purchase on items to record prices, but adding or editing items is disabled
+            for your connection.
+          </Text>
+        </View>
+      )}
+
+      <SearchAndSortBar
+        searchQuery={searchQuery}
+        onSearchChange={setSearchQuery}
+        sortOption={sortOption}
+        onSortChange={setSortOption}
+        statusFilter={statusFilter}
+        onStatusFilterChange={setStatusFilter}
+        categoryFilter={categoryFilter}
+        onCategoryFilterChange={setCategoryFilter}
+        counts={{
+          all: stats.totalItems,
+          pending: stats.pendingCount,
+          purchased: stats.purchasedCount,
+        }}
+      />
+    </View>
+  );
+
+  const emptyComponent = (
+    <View
+      style={[
+        styles.emptyState,
+        {
+          backgroundColor: theme.card,
+          borderColor: theme.border,
+        },
+      ]}>
+      <Icon3D name="cart" size="xl" tone="terracotta" />
+      <Text style={[styles.emptyTitle, { color: theme.text }]}>
+        {activeChecklist.items.length === 0 ? 'No products in this list yet' : 'No matching items'}
+      </Text>
+      <Text style={[styles.emptySubtitle, { color: theme.textSecondary }]}>
+        {activeChecklist.items.length === 0
+          ? canAddOrEditItems
+            ? 'Enter a product name, quantity, and optional weight above, then tap Add.'
+            : 'The checklist owner has not added products yet.'
+          : 'Try clearing your search or switching the category/status filter.'}
+      </Text>
+    </View>
+  );
+
+  return (
+    <KeyboardAvoidingView
+      style={[styles.screen, { backgroundColor: theme.background }]}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <AmbientBackground />
+      <FlatList
+        style={styles.foregroundList}
+        data={visibleItems}
+        keyExtractor={itemKeyExtractor}
+        renderItem={renderChecklistItem}
+        ListHeaderComponent={listHeader}
+        ListEmptyComponent={emptyComponent}
+        keyboardShouldPersistTaps="handled"
+        initialNumToRender={10}
+        maxToRenderPerBatch={10}
+        windowSize={7}
+        updateCellsBatchingPeriod={50}
+        removeClippedSubviews={Platform.OS === 'android'}
+        contentContainerStyle={[
+          styles.listContent,
+          {
+            paddingTop: topPadding,
+            paddingBottom: bottomPadding,
+          },
+        ]}
+        ItemSeparatorComponent={ItemSeparator}
+      />
+
+      <AddPaymentModal
+        checklist={showAddPaymentModal ? activeChecklist : null}
+        onClose={() => setShowAddPaymentModal(false)}
+        onAddPayment={addPaymentToChecklist}
+      />
+
+      <FinishChecklistModal
+        checklist={showFinishModal ? activeChecklist : null}
+        onClose={() => setShowFinishModal(false)}
+        onConfirmFinish={(id, categoryInBillTotals) => {
+          completeChecklist(id, categoryInBillTotals);
+          router.navigate('/history');
+        }}
+      />
+
+      <PurchasePriceModal
+        item={purchasingItem}
+        onClose={() => setPurchasingItem(null)}
+        onConfirmPurchase={(itemId, price, inBill) =>
+          markAsPurchased(activeChecklist.id, itemId, price, inBill)
+        }
+        onMarkUnpurchased={(itemId) => markAsUnpurchased(activeChecklist.id, itemId)}
+      />
+
+      <EditItemModal
+        item={editingItem}
+        onClose={() => setEditingItem(null)}
+        onSave={(itemId, updates) => updateItem(activeChecklist.id, itemId, updates)}
+      />
+
+      <ConfirmDeleteModal
+        visible={Boolean(deletingItem)}
+        title="Delete Item"
+        message={
+          deletingItem ? `Are you sure you want to remove "${deletingItem.name}" from this list?` : ''
+        }
+        onClose={() => setDeletingItem(null)}
+        onConfirm={() => {
+          if (deletingItem) {
+            deleteItem(activeChecklist.id, deletingItem.id);
+          }
+        }}
+      />
+    </KeyboardAvoidingView>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+  },
+  foregroundList: {
+    flex: 1,
+    zIndex: 1,
+  },
+  centeredScreen: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 10,
+  },
+  emptyTopBar: {
+    zIndex: 1,
+    width: '100%',
+    maxWidth: 420,
+    alignItems: 'flex-end',
+  },
+  emptyBannerWrap: {
+    zIndex: 1,
+    width: '100%',
+    maxWidth: 420,
+  },
+  noListCard: {
+    zIndex: 1,
+    width: '100%',
+    maxWidth: 420,
+    borderRadius: Radii.card,
+    borderWidth: 1,
+    padding: Spacing.four,
+    alignItems: 'center',
+    gap: 12,
+  },
+  noListIcon: {
+    width: 60,
+    height: 60,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  noListTitle: {
+    fontFamily: FontFamily.extrabold,
+    fontSize: 20,
+    textAlign: 'center',
+  },
+  noListActions: {
+    flexDirection: 'row',
+    gap: 10,
+    width: '100%',
+    marginTop: 4,
+  },
+  noListBtn: {
+    flex: 1,
+    height: 44,
+    borderRadius: Radii.button,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 10,
+  },
+  noListBtnText: {
+    fontFamily: FontFamily.bold,
+    fontSize: 14,
+  },
+  listContent: {
+    width: '100%',
+    maxWidth: MaxContentWidth,
+    alignSelf: 'center',
+    paddingHorizontal: Spacing.three,
+  },
+  headerContent: {
+    gap: Spacing.three,
+    marginBottom: Spacing.three,
+  },
+  utilityTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  eyebrowPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 6,
+    borderWidth: 1,
+  },
+  eyebrowDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+  },
+  utilityEyebrow: {
+    fontFamily: FontFamily.bold,
+    fontSize: 10.5,
+    letterSpacing: 0.8,
+  },
+  switcherRow: {
+    gap: 8,
+    paddingBottom: 2,
+  },
+  switcherPill: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: Radii.chip,
+    borderWidth: 1,
+    maxWidth: 180,
+  },
+  switcherText: {
+    fontFamily: FontFamily.semibold,
+    fontSize: 13,
+  },
+  checklistHeaderCard: {
+    borderRadius: Radii.card,
+    borderWidth: 1,
+    borderLeftWidth: 3.5,
+    padding: 14,
+    gap: 12,
+  },
+  titleTextGroup: {
+    gap: 5,
+    alignItems: 'flex-start',
+  },
+  headerDescText: {
+    fontFamily: FontFamily.medium,
+    fontSize: 12.5,
+    lineHeight: 18,
+  },
+  topPillsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  categoryPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: Radii.badge,
+  },
+  categoryText: {
+    fontFamily: FontFamily.bold,
+    fontSize: 11,
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+    includeFontPadding: false,
+  },
+  screenTitle: {
+    fontFamily: FontFamily.extrabold,
+    fontSize: 24,
+    letterSpacing: -0.4,
+  },
+  headerButtonsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  finishButton: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    paddingHorizontal: 12,
+    height: 38,
+    borderRadius: Radii.button,
+    borderWidth: 1,
+  },
+  finishButtonText: {
+    fontFamily: FontFamily.bold,
+    fontSize: 13,
+    lineHeight: 18,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
+  },
+  addBudgetChip: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    paddingHorizontal: 12,
+    height: 38,
+    borderRadius: Radii.button,
+    borderWidth: 1,
+  },
+  addBudgetChipText: {
+    fontFamily: FontFamily.bold,
+    fontSize: 12,
+    includeFontPadding: false,
+  },
+  summaryCard: {
+    borderRadius: Radii.card,
+    borderWidth: 1,
+    padding: 12,
+    gap: 8,
+  },
+  summaryRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  summaryCell: {
+    flex: 1,
+    borderRadius: Radii.inner,
+    paddingVertical: 11,
+    paddingHorizontal: 13,
+    gap: 3,
+  },
+  summaryLabel: {
+    fontFamily: FontFamily.semibold,
+    fontSize: 11,
+    textTransform: 'uppercase',
+    letterSpacing: 0.3,
+  },
+  summaryValue: {
+    fontFamily: FontFamily.extrabold,
+    fontSize: 16,
+  },
+  weightFooter: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingTop: 8,
+    alignItems: 'center',
+  },
+  weightFooterText: {
+    fontFamily: FontFamily.bold,
+    fontSize: 12,
+  },
+  purchaseOnlyCard: {
+    borderRadius: Radii.card,
+    borderWidth: 1,
+    padding: 14,
+    gap: 4,
+  },
+  purchaseOnlyTitle: {
+    fontFamily: FontFamily.bold,
+    fontSize: 14,
+  },
+  purchaseOnlySub: {
+    fontFamily: FontFamily.regular,
+    fontSize: 12,
+    lineHeight: 18,
+  },
+  itemSeparator: {
+    height: 12,
+  },
+  emptyState: {
+    borderRadius: Radii.card,
+    borderWidth: 1,
+    paddingVertical: 36,
+    paddingHorizontal: Spacing.four,
+    alignItems: 'center',
+    gap: 8,
+  },
+  emptyTitle: {
+    fontFamily: FontFamily.bold,
+    fontSize: 16,
+    textAlign: 'center',
+  },
+  emptySubtitle: {
+    fontFamily: FontFamily.regular,
+    fontSize: 14,
+    textAlign: 'center',
+    lineHeight: 20,
+  },
+  pressed: {
+    opacity: 0.78,
+  },
+});

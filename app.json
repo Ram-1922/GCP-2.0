@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "purchase_app",
+    "name": "SK Store Planner",
     "slug": "purchase_app",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -8,9 +8,11 @@
     "scheme": "purchaseapp",
     "userInterfaceStyle": "automatic",
     "ios": {
+      "bundleIdentifier": "com.sriram19.skstoreplanner",
       "icon": "./assets/expo.icon"
     },
     "android": {
+      "package": "com.sriram19.skstoreplanner",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -28,15 +30,43 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#208AEF",
+          "backgroundColor": "#F2F5F9",
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 76
+        }
+      ],
+      "expo-secure-store",
+      "expo-image",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow SK Store Planner to access your photos to set a profile photo.",
+          "cameraPermission": "Allow SK Store Planner to use your camera for a profile photo.",
+          "microphonePermission": false
+        }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true
+          }
         }
       ]
     ],
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "f20cccde-885d-4df7-bb61-27c8171603ee"
+      }
     }
   }
 }

@@ -2,14 +2,18 @@
 
 # dependencies
 node_modules/
+server/node_modules/
 
-# Expo
+# Expo & build outputs
 .expo/
 dist/
 web-build/
 expo-env.d.ts
+coverage/
 
-# Native
+# Native generated folders
+/ios
+/android
 .kotlin/
 *.orig.*
 *.jks
@@ -18,26 +22,27 @@ expo-env.d.ts
 *.key
 *.mobileprovision
 
-# Metro
+# Metro & TypeScript
 .metro-health-check*
+*.tsbuildinfo
 
-# debug
+# Environment & secrets (keep any .env.example files)
+.env
+.env.*
+server/.env
+server/.env.*
+!.env.example
+!server/.env.example
+
+# Debug & logs
 npm-debug.*
 yarn-debug.*
 yarn-error.*
+*.log
 
-# macOS
+# IDE & OS
+.idea/
+.vscode/
+.claude/
 .DS_Store
-*.pem
-
-# local env files
-.env*.local
-
-# typescript
-*.tsbuildinfo
-
-example
-
-# generated native folders
-/ios
-/android
+Thumbs.db

@@ -1,56 +1,153 @@
-# Welcome to your Expo app 👋
+# SK Store Planner
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+A mobile-first multi-user shopping checklist, budget, and purchase-tracking application built with **Expo (React Native)**, **Expo Router**, **Express**, and **MongoDB Atlas**.
 
-## Get started
+---
 
-1. Install dependencies
+## Features
 
-   ```bash
-   npm install
-   ```
+- **Checklists & Budgets**: Create checklists with an initial budget, choose payment mode (**Cash** or **GPay**), add additional payments mid-trip, and track purchased vs. remaining budget in real time.
+- **Smart Item & "In Bill" Settlement**:
+  - Categorize items (`Big Market`, `Veggies`, `Shopping`, `Maligai`), set quantities, and enter flexible weights with units (e.g., `500 g`, `2 kg`, `1 L`).
+  - Log exact prices per item or mark items as **In Bill**; finishing a checklist prompts once per category that contains In-Bill items and deducts totals cleanly.
+  - Filter by category or purchase status, search items, and sort (`Newest`, `Price Low → High`, `Price High → Low`, `Alphabetical`).
+- **History & Calendar View**: Browse completed trips on an interactive monthly calendar, inspect full item & payment breakdowns, or review the complete purchased-items log.
+- **Collaboration & Workspaces**:
+  - Each user gets a unique `SK-XXXXXX` ID.
+  - Send connection invites, approve/reject requests directly from the **Notifications** modal, and switch between your own workspace and connected collaborators' workspaces.
+  - Granular permissions per connection (`Full Access`, `Create Checklists`, `Add/Edit Items`, `Purchase Items`, `View History`).
+- **Authentication & SMTP Email OTP**:
+  - Sign up with compulsory 6-digit SMTP email OTP verification.
+  - Sign in with email, User ID (`SK-...`), or phone + password (with password visibility toggle and country-flag phone picker).
+  - Forgot-password recovery via 6-digit SMTP email OTP.
+- **UI & Theming**:
+  - Light and Dark themes with high-contrast glass cards, edge-to-edge home hero banner, bottom dock navigation, startup splash animation, and custom centered icons.
 
-2. Start the app
+---
 
-   ```bash
-   npx expo start
-   ```
+## Tech Stack
 
-In the output, you'll find options to open the app in a
+- **Mobile / Web Client**: Expo SDK 58 (`~58.1.1`), React Native `0.88.1`, React `19.3`, Expo Router, React Native Reanimated, `expo-image`, `expo-secure-store`, `expo-image-picker`, Axios
+- **Backend API (`server/`)**: Node.js (ESM), Express `4.x`, Mongoose `8.x` (MongoDB Atlas), `bcryptjs`, `jsonwebtoken`, `nodemailer`
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
+---
 
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
+## Project Structure
 
-## Get a fresh project
-
-When you're ready, run:
-
-```bash
-npm run reset-project
+```text
+purchase_app/
+├── assets/images/          # App logo, hero/auth backgrounds, GPay mark, centered PNG icons
+├── server/
+│   ├── src/
+│   │   ├── index.js        # Express server, security headers, NoSQL sanitizer, MongoDB Atlas retry
+│   │   ├── middleware/     # HS256 JWT verification middleware
+│   │   ├── models/         # Mongoose schemas (User, OtpCode, Checklist, Connection)
+│   │   ├── routes/         # /api/auth, /api/checklists, /api/connections
+│   │   └── utils/          # Pooled Nodemailer SMTP transporter & OTP email templates
+│   └── package.json
+├── src/
+│   ├── app/                # Expo Router screens (_layout.tsx, index.tsx, checklist.tsx, history.tsx)
+│   ├── components/         # UI components, AuthScreen, MenuDrawer, Checklist & History modals
+│   ├── constants/          # Light & dark themes, typography, radii, shadows
+│   ├── context/            # AuthContext, ChecklistContext, ThemeContext
+│   ├── hooks/              # use-theme hook
+│   ├── services/           # Axios API client with host auto-detection
+│   ├── types/              # TypeScript domain models
+│   └── utils/              # Secure token storage & checklist calculation helpers
+├── app.json
+└── package.json
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+---
 
-### Other setup steps
+## Setup & Running Locally
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+### 1. Install Dependencies
 
-## Learn more
+Root Expo app:
 
-To learn more about developing your project with Expo, look at the following resources:
+```bash
+npm install
+```
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+Backend API server:
 
-## Join the community
+```bash
+cd server
+npm install
+```
 
-Join our community of developers creating universal apps.
+### 2. Configure Backend Environment (`server/.env`)
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+Create `server/.env` (ignored by git):
+
+```env
+MONGODB_URI=mongodb+srv://<username>:<password>@<cluster-url>/sk_purchase_app?retryWrites=true&w=majority
+JWT_SECRET=<your-long-random-jwt-secret>
+PORT=4000
+
+# SMTP Email OTP (Gmail App Password example)
+# Leave SMTP_USER and SMTP_PASS empty to fall back to Ethereal test email previews.
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=465
+SMTP_SECURE=true
+SMTP_USER=your-sender@gmail.com
+SMTP_PASS=your-16-char-app-password
+SMTP_FROM="SK Store Planner" <your-sender@gmail.com>
+```
+
+> Make sure your current IP address (or `0.0.0.0/0` for development) is allowed under **MongoDB Atlas → Network Access**.
+
+### 3. Start the Backend API Server
+
+```bash
+cd server
+npm start
+```
+
+Check health status:
+
+```bash
+curl http://127.0.0.1:4000/api/health
+```
+
+### 4. Start the Expo Client
+
+From the project root:
+
+```bash
+npx expo start
+```
+
+- **Android device over USB**: Forward Metro and API ports before opening in Expo Go:
+
+  ```bash
+  adb reverse tcp:8081 tcp:8081
+  adb reverse tcp:4000 tcp:4000
+  ```
+
+- **Custom API URL (optional)**: Set `EXPO_PUBLIC_API_URL` if hosting the backend remotely. Otherwise, the client automatically tries `127.0.0.1:4000`, `localhost:4000`, your Metro LAN IP on port `4000`, and `10.0.2.2:4000` (Android emulator).
+
+---
+
+## Security & Performance Highlights
+
+- **Password & OTP Security**: Passwords hashed with `bcryptjs` (cost 12); OTPs stored as salted HMAC-SHA256 digests and verified with `crypto.timingSafeEqual`.
+- **Token & Storage**: `HS256` JWT tokens stored on-device using `expo-secure-store` (`WHEN_UNLOCKED_THIS_DEVICE_ONLY`).
+- **API Hardening**: Sliding-window rate limiting on auth/OTP endpoints, recursive `$`-key stripping to prevent NoSQL operator injection, and HTTP security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`).
+- **Query & UI Performance**: Lean MongoDB queries with compound indexes, pooled SMTP connections, batched `/api/checklists/bulk-sync`, memoized list cards, `FlatList` virtualization tuning, and debounced local caching.
+
+---
+
+## Verification Commands
+
+```bash
+# TypeScript check
+npx tsc --noEmit
+
+# Production Android bundle check
+npx expo export --platform android
+
+# Lint
+npx expo lint
+```
