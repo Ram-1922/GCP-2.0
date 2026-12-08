@@ -14,6 +14,7 @@ import { BlueGradientButton } from '@/components/ui/BlueGradientButton';
 import { Icon3D } from '@/components/ui/Icon3D';
 import { PaymentModeSelector } from '@/components/ui/PaymentModeBadge';
 import { FontFamily, IosShadow, Radii, Spacing } from '@/constants/theme';
+import { useKeyboardInset } from '@/hooks/use-keyboard-inset';
 import { useTheme } from '@/hooks/use-theme';
 import { Checklist, PaymentMethod } from '@/types/checklist';
 import { formatPaymentMethod, formatPrice } from '@/utils/checklist-helpers';
@@ -26,6 +27,7 @@ interface AddPaymentModalProps {
 
 export function AddPaymentModal({ checklist, onClose, onAddPayment }: AddPaymentModalProps) {
   const theme = useTheme();
+  const keyboardHeight = useKeyboardInset();
   const [amountText, setAmountText] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash');
   const [error, setError] = useState<string | null>(null);
@@ -69,7 +71,10 @@ export function AddPaymentModal({ checklist, onClose, onAddPayment }: AddPayment
     <Modal visible={Boolean(checklist)} transparent animationType="fade" onRequestClose={onClose}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={styles.backdrop}>
+        style={[
+          styles.backdrop,
+          Platform.OS === 'android' && keyboardHeight > 0 ? { paddingBottom: keyboardHeight } : null,
+        ]}>
         <Pressable style={styles.backdropDismiss} onPress={onClose}>
           <Pressable
             onPress={(e) => e.stopPropagation()}

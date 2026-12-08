@@ -2,7 +2,9 @@ import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -17,10 +19,12 @@ import { BlueGradientButton } from '@/components/ui/BlueGradientButton';
 import { Icon3D } from '@/components/ui/Icon3D';
 import { FontFamily, IosShadow, Radii, Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
+import { useKeyboardInset } from '@/hooks/use-keyboard-inset';
 import { useTheme } from '@/hooks/use-theme';
 
 export function EditProfileModal() {
   const theme = useTheme();
+  const keyboardHeight = useKeyboardInset();
   const { user, activeMenuModal, closeMenuModal, updateProfile } = useAuth();
 
   const visible = activeMenuModal === 'edit-profile' && Boolean(user);
@@ -146,7 +150,14 @@ export function EditProfileModal() {
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={closeMenuModal}>
-      <View style={styles.backdrop}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        style={[
+          styles.backdrop,
+          Platform.OS === 'android' && keyboardHeight > 0
+            ? { paddingBottom: keyboardHeight + Spacing.two }
+            : null,
+        ]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={closeMenuModal} />
         <View
           style={[
@@ -168,7 +179,10 @@ export function EditProfileModal() {
             </Pressable>
           </View>
 
-          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.body}>
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={styles.body}>
             {/* Profile Photo Picker */}
             <View
               style={[
@@ -246,7 +260,7 @@ export function EditProfileModal() {
               <TextInput
                 value={shopName}
                 onChangeText={setShopName}
-                placeholder="e.g., SK Provision & Groceries"
+                placeholder="e.g., City Mart Groceries"
                 placeholderTextColor={theme.textSecondary}
                 style={[
                   styles.input,
@@ -337,7 +351,7 @@ export function EditProfileModal() {
             </BlueGradientButton>
           </ScrollView>
         </View>
-      </View>
+      </KeyboardAvoidingView>
 
       <CountryCodeModal
         visible={showCountryPicker}

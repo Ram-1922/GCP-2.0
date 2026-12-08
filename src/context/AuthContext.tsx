@@ -10,6 +10,7 @@ import {
 } from 'react';
 
 import {
+  ensureBackendConnected,
   fetchConnections,
   fetchCurrentUser,
   updateUserProfile,
@@ -45,11 +46,15 @@ const FULL_PERMISSIONS: ConnectionPermissions = {
   canViewHistory: true,
 };
 
+export type BackendConnectionStatus = 'connecting' | 'connected' | 'offline';
+
 interface AuthContextValue {
   user: UserProfile | null;
   token: string | null;
   isAuthLoaded: boolean;
   isAuthenticated: boolean;
+  backendStatus: BackendConnectionStatus;
+  retryBackendConnection: () => Promise<boolean>;
   incomingConnections: ConnectionRecord[];
   outgoingConnections: ConnectionRecord[];
   accessibleWorkspaces: ConnectionRecord[];
@@ -86,6 +91,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [isAuthLoaded, setIsAuthLoaded] = useState(false);
+  const [backendStatus, setBackendStatus] = useState<BackendConnectionStatus>('connecting');
 
   const [incomingConnections, setIncomingConnections] = useState<ConnectionRecord[]>([]);
   const [outgoingConnections, setOutgoingConnections] = useState<ConnectionRecord[]>([]);
@@ -132,28 +138,41 @@ export function AuthProvider({ children }: PropsWithChildren) {
     }
   }, []);
 
+  const retryBackendConnection = useCallback(async () => {
+    setBackendStatus('connecting');
+    const connected = await ensureBackendConnected(12000);
+    setBackendStatus(connected ? 'connected' : 'offline');
+    return connected;
+  }, []);
+
   useEffect(() => {
     let mounted = true;
     const epoch = authEpochRef.current;
 
     async function bootstrap() {
       try {
-        const storedToken = await getAuthToken();
-        if (!storedToken || !mounted || epoch !== authEpochRef.current) {
-          return;
-        }
+        setBackendStatus('connecting');
+        const [storedToken, cachedRaw] = await Promise.all([getAuthToken(), getCachedUser()]);
 
-        const cachedRaw = await getCachedUser();
         if (cachedRaw && mounted && epoch === authEpochRef.current) {
           try {
             const parsedUser = JSON.parse(cachedRaw) as UserProfile;
-            if (parsedUser?.id) {
+            if (parsedUser?.id && storedToken) {
               setUser(parsedUser);
               setToken(storedToken);
             }
           } catch {
             // ignore corrupt cache
           }
+        }
+
+        // Ensure backend is awake & reachable during the boot splash window (wakes cold cloud instances)
+        const connected = await ensureBackendConnected(8000);
+        if (!mounted || epoch !== authEpochRef.current) return;
+        setBackendStatus(connected ? 'connected' : 'offline');
+
+        if (!storedToken) {
+          return;
         }
 
         try {
@@ -164,6 +183,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
           if (!mounted || epoch !== authEpochRef.current) return;
           setUser(meRes.user);
           setToken(storedToken);
+          setBackendStatus('connected');
           saveCachedUser(JSON.stringify(meRes.user)).catch(() => {});
 
           if (connRes) {
@@ -317,6 +337,8 @@ export function AuthProvider({ children }: PropsWithChildren) {
       token,
       isAuthLoaded,
       isAuthenticated,
+      backendStatus,
+      retryBackendConnection,
       incomingConnections,
       outgoingConnections,
       accessibleWorkspaces,
@@ -344,6 +366,8 @@ export function AuthProvider({ children }: PropsWithChildren) {
       token,
       isAuthLoaded,
       isAuthenticated,
+      backendStatus,
+      retryBackendConnection,
       incomingConnections,
       outgoingConnections,
       accessibleWorkspaces,

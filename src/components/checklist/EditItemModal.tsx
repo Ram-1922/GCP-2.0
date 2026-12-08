@@ -4,6 +4,7 @@ import {
   Modal,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -13,6 +14,7 @@ import {
 import { BlueGradientButton } from '@/components/ui/BlueGradientButton';
 import { Icon3D } from '@/components/ui/Icon3D';
 import { FontFamily, IosShadow, Radii, Spacing } from '@/constants/theme';
+import { useKeyboardInset } from '@/hooks/use-keyboard-inset';
 import { useTheme } from '@/hooks/use-theme';
 import { ChecklistItem, PRODUCT_CATEGORIES } from '@/types/checklist';
 import { formatItemWeight } from '@/utils/checklist-helpers';
@@ -35,6 +37,7 @@ interface EditItemModalProps {
 
 export function EditItemModal({ item, onClose, onSave }: EditItemModalProps) {
   const theme = useTheme();
+  const keyboardHeight = useKeyboardInset();
   const [name, setName] = useState('');
   const [category, setCategory] = useState<string>(PRODUCT_CATEGORIES[0]);
   const [quantityText, setQuantityText] = useState('');
@@ -96,7 +99,10 @@ export function EditItemModal({ item, onClose, onSave }: EditItemModalProps) {
     <Modal visible={Boolean(item)} transparent animationType="fade" onRequestClose={onClose}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={styles.backdrop}>
+        style={[
+          styles.backdrop,
+          Platform.OS === 'android' && keyboardHeight > 0 ? { paddingBottom: keyboardHeight } : null,
+        ]}>
         <Pressable style={styles.backdropDismiss} onPress={onClose}>
           <Pressable
             onPress={(e) => e.stopPropagation()}
@@ -117,6 +123,11 @@ export function EditItemModal({ item, onClose, onSave }: EditItemModalProps) {
                 <Icon3D name="close" size="sm" tone="stone" />
               </Pressable>
             </View>
+
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={styles.scrollBody}>
 
             <View style={styles.fieldGroup}>
               <Text style={[styles.label, { color: theme.textSecondary }]}>Product Name</Text>
@@ -268,6 +279,7 @@ export function EditItemModal({ item, onClose, onSave }: EditItemModalProps) {
                 <Text style={[styles.buttonText, { color: theme.primaryText }]}>Save Changes</Text>
               </BlueGradientButton>
             </View>
+            </ScrollView>
           </Pressable>
         </Pressable>
       </KeyboardAvoidingView>
@@ -284,15 +296,20 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    padding: Spacing.four,
+    padding: Spacing.three,
   },
   card: {
     width: '100%',
     maxWidth: 420,
+    maxHeight: '90%',
     borderRadius: Radii.modal,
     borderWidth: 1,
     padding: Spacing.four,
     gap: Spacing.three,
+  },
+  scrollBody: {
+    gap: Spacing.three,
+    paddingBottom: 4,
   },
   headerRow: {
     flexDirection: 'row',

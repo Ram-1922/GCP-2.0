@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -16,11 +18,13 @@ import { Icon3D } from '@/components/ui/Icon3D';
 import { FontFamily, IosShadow, Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
 import { useChecklistContext } from '@/context/ChecklistContext';
+import { useKeyboardInset } from '@/hooks/use-keyboard-inset';
 import { useTheme } from '@/hooks/use-theme';
 import { sendConnectionInvite } from '@/services/api';
 
 export function ConnectionsModal() {
   const theme = useTheme();
+  const keyboardHeight = useKeyboardInset();
   const {
     user,
     activeMenuModal,
@@ -77,7 +81,14 @@ export function ConnectionsModal() {
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={closeMenuModal}>
-      <View style={styles.backdrop}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        style={[
+          styles.backdrop,
+          Platform.OS === 'android' && keyboardHeight > 0
+            ? { paddingBottom: keyboardHeight + Spacing.two }
+            : null,
+        ]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={closeMenuModal} />
         <View
           style={[
@@ -308,7 +319,7 @@ export function ConnectionsModal() {
             </View>
           </ScrollView>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

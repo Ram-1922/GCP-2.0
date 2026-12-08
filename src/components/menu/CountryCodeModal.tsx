@@ -2,7 +2,9 @@ import { Image } from 'expo-image';
 import { useState } from 'react';
 import {
   FlatList,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -11,6 +13,7 @@ import {
 } from 'react-native';
 
 import { FontFamily, Radii, Spacing } from '@/constants/theme';
+import { useKeyboardInset } from '@/hooks/use-keyboard-inset';
 import { useTheme } from '@/hooks/use-theme';
 
 const CLOSE_ICON = require('@/assets/images/icons/close.png');
@@ -58,6 +61,7 @@ export function CountryCodeModal({
   onClose,
 }: CountryCodeModalProps) {
   const theme = useTheme();
+  const keyboardHeight = useKeyboardInset();
   const [customCode, setCustomCode] = useState('');
 
   const handleApplyCustom = () => {
@@ -70,7 +74,14 @@ export function CountryCodeModal({
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        style={[
+          styles.backdrop,
+          Platform.OS === 'android' && keyboardHeight > 0
+            ? { paddingBottom: keyboardHeight + Spacing.two }
+            : null,
+        ]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
         <View style={[styles.card, { backgroundColor: theme.cardSolid, borderColor: theme.border }]}>
           <View style={styles.header}>
@@ -118,6 +129,7 @@ export function CountryCodeModal({
 
           <FlatList
             data={COUNTRY_CODES}
+            keyboardShouldPersistTaps="handled"
             keyExtractor={(item) => item.code}
             style={styles.list}
             ItemSeparatorComponent={() => (
@@ -152,7 +164,7 @@ export function CountryCodeModal({
             }}
           />
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

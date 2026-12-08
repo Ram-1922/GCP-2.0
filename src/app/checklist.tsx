@@ -31,6 +31,7 @@ import { PaymentModeBadge } from '@/components/ui/PaymentModeBadge';
 import { BottomTabInset, FontFamily, IosShadow, MaxContentWidth, Radii, Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
 import { useChecklistContext } from '@/context/ChecklistContext';
+import { useKeyboardInset } from '@/hooks/use-keyboard-inset';
 import { useTheme } from '@/hooks/use-theme';
 import { CategoryFilter, ChecklistItem, SortOption, StatusFilter } from '@/types/checklist';
 import {
@@ -47,6 +48,7 @@ const itemKeyExtractor = (item: ChecklistItem) => item.id;
 export default function ChecklistScreen() {
   const theme = useTheme();
   const safeAreaInsets = useSafeAreaInsets();
+  const keyboardHeight = useKeyboardInset();
   const { activePermissions } = useAuth();
   const {
     checklists,
@@ -126,7 +128,10 @@ export default function ChecklistScreen() {
 
   const topPadding =
     Platform.OS === 'web' ? Spacing.six + Spacing.three : safeAreaInsets.top + Spacing.three;
-  const bottomPadding = safeAreaInsets.bottom + BottomTabInset + Spacing.four;
+  const bottomPadding =
+    Platform.OS === 'android' && keyboardHeight > 0
+      ? Spacing.three
+      : safeAreaInsets.bottom + BottomTabInset + Spacing.four;
 
   if (!isLoaded) {
     return (
@@ -484,7 +489,11 @@ export default function ChecklistScreen() {
 
   return (
     <KeyboardAvoidingView
-      style={[styles.screen, { backgroundColor: theme.background }]}
+      style={[
+        styles.screen,
+        { backgroundColor: theme.background },
+        Platform.OS === 'android' && keyboardHeight > 0 ? { paddingBottom: keyboardHeight } : null,
+      ]}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <AmbientBackground />
       <FlatList

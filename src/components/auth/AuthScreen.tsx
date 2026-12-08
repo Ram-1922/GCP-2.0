@@ -21,6 +21,7 @@ import { PasswordInput } from '@/components/ui/PasswordInput';
 import { FontFamily, IosShadow, MaxContentWidth, Radii, Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
 import { useAppTheme } from '@/context/ThemeContext';
+import { useKeyboardInset } from '@/hooks/use-keyboard-inset';
 import { useTheme } from '@/hooks/use-theme';
 import {
   loginWithPassword,
@@ -38,8 +39,9 @@ type AuthMode = 'signin' | 'register';
 export function AuthScreen() {
   const theme = useTheme();
   const { colorScheme, toggleTheme } = useAppTheme();
-  const { completeAuth } = useAuth();
+  const { completeAuth, backendStatus, retryBackendConnection } = useAuth();
   const safeAreaInsets = useSafeAreaInsets();
+  const keyboardHeight = useKeyboardInset();
 
   const [authMode, setAuthMode] = useState<AuthMode>('signin');
   const [forgotPasswordFlow, setForgotPasswordFlow] = useState(false);
@@ -237,17 +239,28 @@ export function AuthScreen() {
           },
         ]}
       />
+      <View style={{ height: safeAreaInsets.top }} />
       <KeyboardAvoidingView
-        style={styles.flexContainer}
+        style={[
+          styles.flexContainer,
+          Platform.OS === 'android' && keyboardHeight > 0
+            ? { marginBottom: keyboardHeight }
+            : null,
+        ]}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView
           style={styles.scroll}
+          showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="interactive"
+          automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
           contentContainerStyle={[
             styles.content,
             {
-              paddingTop: safeAreaInsets.top + Spacing.three,
-              paddingBottom: safeAreaInsets.bottom + Spacing.five,
+              justifyContent: keyboardHeight > 0 ? 'flex-start' : 'center',
+              paddingTop: Spacing.two,
+              paddingBottom:
+                keyboardHeight > 0 ? Spacing.four : safeAreaInsets.bottom + Spacing.five,
             },
           ]}>
           <View style={styles.heroCard}>
@@ -276,6 +289,25 @@ export function AuthScreen() {
                 checklists and collaborate with connected partners.
               </Text>
             </View>
+            {backendStatus === 'connecting' ? (
+              <View style={styles.serverStatusBanner}>
+                <ActivityIndicator size="small" color="#67E8F9" />
+                <Text style={styles.serverStatusText}>Connecting to server...</Text>
+              </View>
+            ) : backendStatus === 'offline' ? (
+              <Pressable
+                onPress={retryBackendConnection}
+                style={({ pressed }) => [
+                  styles.serverStatusBanner,
+                  styles.serverStatusOffline,
+                  pressed && { opacity: 0.8 },
+                ]}>
+                <View style={styles.serverOfflineDot} />
+                <Text style={styles.serverStatusText}>
+                  Server is waking up or unreachable — Tap to retry
+                </Text>
+              </Pressable>
+            ) : null}
           </View>
 
         <View
@@ -643,7 +675,7 @@ export function AuthScreen() {
                         setName(v);
                         resetMessages();
                       }}
-                      placeholder="e.g., Sriram Kumar"
+                      placeholder="Enter your full name"
                       placeholderTextColor={theme.textSecondary}
                       style={[
                         styles.input,
@@ -663,7 +695,7 @@ export function AuthScreen() {
                     <TextInput
                       value={shopName}
                       onChangeText={setShopName}
-                      placeholder="e.g., SK Provision Store"
+                      placeholder="e.g., City Mart Groceries"
                       placeholderTextColor={theme.textSecondary}
                       style={[
                         styles.input,
@@ -1014,6 +1046,33 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     lineHeight: 18,
     color: 'rgba(241, 245, 249, 0.94)',
+  },
+  serverStatusBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: Radii.inner,
+    backgroundColor: 'rgba(15, 23, 42, 0.58)',
+    borderWidth: 1,
+    borderColor: 'rgba(103, 232, 249, 0.4)',
+  },
+  serverStatusOffline: {
+    backgroundColor: 'rgba(127, 29, 29, 0.65)',
+    borderColor: 'rgba(252, 165, 165, 0.5)',
+  },
+  serverOfflineDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#FCA5A5',
+  },
+  serverStatusText: {
+    flex: 1,
+    fontFamily: FontFamily.semibold,
+    fontSize: 12,
+    color: '#F8FAFC',
   },
   card: {
     borderRadius: Radii.card,

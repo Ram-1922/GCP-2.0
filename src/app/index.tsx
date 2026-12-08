@@ -32,6 +32,7 @@ import { BottomTabInset, FontFamily, IosShadow, MaxContentWidth, Radii, Spacing 
 import { useAuth } from '@/context/AuthContext';
 import { useChecklistContext } from '@/context/ChecklistContext';
 import { useAppTheme } from '@/context/ThemeContext';
+import { useKeyboardInset } from '@/hooks/use-keyboard-inset';
 import { useTheme } from '@/hooks/use-theme';
 import { Checklist, PaymentMethod } from '@/types/checklist';
 import {
@@ -215,6 +216,7 @@ export default function HomeScreen() {
   const theme = useTheme();
   const { colorScheme } = useAppTheme();
   const safeAreaInsets = useSafeAreaInsets();
+  const keyboardHeight = useKeyboardInset();
   const { user, activePermissions, activeWorkspaceOwner, isViewingConnector } = useAuth();
   const {
     checklists,
@@ -332,7 +334,10 @@ export default function HomeScreen() {
 
   const topPadding =
     Platform.OS === 'web' ? Spacing.six + Spacing.three : safeAreaInsets.top + Spacing.two;
-  const bottomPadding = safeAreaInsets.bottom + BottomTabInset + Spacing.four;
+  const bottomPadding =
+    Platform.OS === 'android' && keyboardHeight > 0
+      ? Spacing.three
+      : safeAreaInsets.bottom + BottomTabInset + Spacing.four;
 
   const displayShopName = isViewingConnector
     ? activeWorkspaceOwner?.shopName || `${activeWorkspaceOwner?.name}'s Store`
@@ -596,7 +601,11 @@ export default function HomeScreen() {
 
   return (
     <KeyboardAvoidingView
-      style={[styles.screen, { backgroundColor: theme.background }]}
+      style={[
+        styles.screen,
+        { backgroundColor: theme.background },
+        Platform.OS === 'android' && keyboardHeight > 0 ? { paddingBottom: keyboardHeight } : null,
+      ]}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <AmbientBackground />
       <FlatList

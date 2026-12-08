@@ -2,6 +2,7 @@ import { memo, useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
+  KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
@@ -24,6 +25,7 @@ import { PaymentModeBadge } from '@/components/ui/PaymentModeBadge';
 import { BottomTabInset, FontFamily, IosShadow, MaxContentWidth, Radii, Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
 import { useChecklistContext } from '@/context/ChecklistContext';
+import { useKeyboardInset } from '@/hooks/use-keyboard-inset';
 import { useTheme } from '@/hooks/use-theme';
 import { Checklist, ChecklistItem } from '@/types/checklist';
 import {
@@ -157,6 +159,7 @@ const HistoryPurchasedItemRow = memo(function HistoryPurchasedItemRow({
 export default function HistoryScreen() {
   const theme = useTheme();
   const safeAreaInsets = useSafeAreaInsets();
+  const keyboardHeight = useKeyboardInset();
   const { isViewingConnector, activePermissions, switchWorkspace } = useAuth();
   const { checklists, isLoaded } = useChecklistContext();
 
@@ -242,7 +245,10 @@ export default function HistoryScreen() {
 
   const topPadding =
     Platform.OS === 'web' ? Spacing.six + Spacing.three : safeAreaInsets.top + Spacing.three;
-  const bottomPadding = safeAreaInsets.bottom + BottomTabInset + Spacing.four;
+  const bottomPadding =
+    Platform.OS === 'android' && keyboardHeight > 0
+      ? Spacing.three
+      : safeAreaInsets.bottom + BottomTabInset + Spacing.four;
 
   const listHeader = (
     <View style={styles.headerContent}>
@@ -469,7 +475,13 @@ export default function HistoryScreen() {
   }
 
   return (
-    <View style={[styles.screen, { backgroundColor: theme.background }]}>
+    <KeyboardAvoidingView
+      style={[
+        styles.screen,
+        { backgroundColor: theme.background },
+        Platform.OS === 'android' && keyboardHeight > 0 ? { paddingBottom: keyboardHeight } : null,
+      ]}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <AmbientBackground />
       {historyTab === 'calendar' ? (
         <ScrollView
@@ -640,7 +652,7 @@ export default function HistoryScreen() {
         checklist={selectedDetailChecklist}
         onClose={() => setSelectedDetailChecklist(null)}
       />
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 

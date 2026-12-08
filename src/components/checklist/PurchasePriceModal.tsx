@@ -13,6 +13,7 @@ import {
 import { BlueGradientButton } from '@/components/ui/BlueGradientButton';
 import { Icon3D } from '@/components/ui/Icon3D';
 import { FontFamily, IosShadow, Radii, Spacing } from '@/constants/theme';
+import { useKeyboardInset } from '@/hooks/use-keyboard-inset';
 import { useTheme } from '@/hooks/use-theme';
 import { ChecklistItem } from '@/types/checklist';
 import { formatItemWeight, formatQuantity } from '@/utils/checklist-helpers';
@@ -31,6 +32,7 @@ export function PurchasePriceModal({
   onMarkUnpurchased,
 }: PurchasePriceModalProps) {
   const theme = useTheme();
+  const keyboardHeight = useKeyboardInset();
   const [priceText, setPriceText] = useState('');
   const [error, setError] = useState<string | null>(null);
 
@@ -72,7 +74,10 @@ export function PurchasePriceModal({
     <Modal visible={Boolean(item)} transparent animationType="fade" onRequestClose={onClose}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={styles.backdrop}>
+        style={[
+          styles.backdrop,
+          Platform.OS === 'android' && keyboardHeight > 0 ? { paddingBottom: keyboardHeight } : null,
+        ]}>
         <Pressable style={styles.backdropDismiss} onPress={onClose}>
           <Pressable
             onPress={(e) => e.stopPropagation()}

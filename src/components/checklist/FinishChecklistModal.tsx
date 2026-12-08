@@ -14,6 +14,7 @@ import {
 import { BlueGradientButton } from '@/components/ui/BlueGradientButton';
 import { Icon3D } from '@/components/ui/Icon3D';
 import { FontFamily, IosShadow, Radii, Spacing } from '@/constants/theme';
+import { useKeyboardInset } from '@/hooks/use-keyboard-inset';
 import { useTheme } from '@/hooks/use-theme';
 import { Checklist } from '@/types/checklist';
 import {
@@ -40,6 +41,7 @@ export function FinishChecklistModal({
   onConfirmFinish,
 }: FinishChecklistModalProps) {
   const theme = useTheme();
+  const keyboardHeight = useKeyboardInset();
   const [amounts, setAmounts] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
 
@@ -104,7 +106,10 @@ export function FinishChecklistModal({
     <Modal visible={Boolean(checklist)} transparent animationType="fade" onRequestClose={onClose}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={styles.backdrop}>
+        style={[
+          styles.backdrop,
+          Platform.OS === 'android' && keyboardHeight > 0 ? { paddingBottom: keyboardHeight } : null,
+        ]}>
         <Pressable style={styles.backdropDismiss} onPress={onClose}>
           <Pressable
             onPress={(e) => e.stopPropagation()}

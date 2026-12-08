@@ -62,6 +62,35 @@ export function getActiveApiBaseUrl(): string {
   return activeBaseUrl;
 }
 
+export async function checkBackendHealth(timeoutMs = 5000): Promise<boolean> {
+  try {
+    const res = await httpClient.get<{ ok?: boolean; dbConnected?: boolean }>(
+      `${activeBaseUrl}/api/health`,
+      { timeout: timeoutMs }
+    );
+    if (res.status >= 200 && res.status < 300 && res.data?.ok) {
+      return res.data.dbConnected !== false;
+    }
+  } catch {
+    // Fall through to probing candidates
+  }
+
+  const discovered = await probeHealthyBaseUrl(activeBaseUrl);
+  return Boolean(discovered);
+}
+
+export async function ensureBackendConnected(maxWaitMs = 9000): Promise<boolean> {
+  const deadline = Date.now() + maxWaitMs;
+  while (Date.now() < deadline) {
+    const ok = await checkBackendHealth(Math.min(4500, Math.max(1500, deadline - Date.now())));
+    if (ok) return true;
+    const remaining = deadline - Date.now();
+    if (remaining <= 400) break;
+    await new Promise((resolve) => setTimeout(resolve, Math.min(1400, remaining)));
+  }
+  return false;
+}
+
 function extractApiError(err: unknown): string {
   if (axios.isAxiosError(err)) {
     const axErr = err as AxiosError<{ error?: string }>;

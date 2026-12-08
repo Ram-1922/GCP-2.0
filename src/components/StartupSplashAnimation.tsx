@@ -14,94 +14,80 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { AmbientBackground } from '@/components/AmbientBackground';
-import { FontFamily, IosShadow, Radii } from '@/constants/theme';
+import { FontFamily, IosShadow } from '@/constants/theme';
+import type { BackendConnectionStatus } from '@/context/AuthContext';
 import { useTheme } from '@/hooks/use-theme';
 
 const APP_LOGO = require('@/assets/images/app-logo.png');
 
 interface StartupSplashAnimationProps {
   ready: boolean;
+  backendStatus: BackendConnectionStatus;
 }
 
-export function StartupSplashAnimation({ ready }: StartupSplashAnimationProps) {
+export function StartupSplashAnimation({ ready, backendStatus }: StartupSplashAnimationProps) {
   const theme = useTheme();
   const [minElapsed, setMinElapsed] = useState(false);
   const [unmounted, setUnmounted] = useState(false);
 
   const containerOpacity = useSharedValue(1);
   const containerScale = useSharedValue(1);
-  const iconScale = useSharedValue(0.76);
+  const iconScale = useSharedValue(0.84);
   const iconOpacity = useSharedValue(0);
-  const logoTranslateX = useSharedValue(-52);
-  const logoTranslateY = useSharedValue(0);
-  const logoTilt = useSharedValue(-6);
-  const ringScale = useSharedValue(0.9);
-  const ringOpacity = useSharedValue(0.45);
-  const titleTranslateY = useSharedValue(16);
+  const floatY = useSharedValue(0);
+  const sheenX = useSharedValue(-120);
+  const ringScale = useSharedValue(0.92);
+  const ringOpacity = useSharedValue(0.42);
+  const titleTranslateY = useSharedValue(14);
   const titleOpacity = useSharedValue(0);
-  const shimmerX = useSharedValue(-90);
+  const trackProgress = useSharedValue(-90);
   const dot1 = useSharedValue(0.35);
   const dot2 = useSharedValue(0.35);
   const dot3 = useSharedValue(0.35);
 
   useEffect(() => {
-    iconOpacity.value = withTiming(1, { duration: 320 });
-    iconScale.value = withSpring(1, { damping: 13, stiffness: 150 });
+    iconOpacity.value = withTiming(1, { duration: 360, easing: Easing.out(Easing.cubic) });
+    iconScale.value = withSpring(1, { damping: 15, stiffness: 150 });
 
-    // Moving cart-glide entrance + continuous lively floating/cruising boot motion
-    logoTranslateX.value = withSequence(
-      withSpring(0, { damping: 12, stiffness: 120 }),
-      withRepeat(
-        withSequence(
-          withTiming(8, { duration: 520, easing: Easing.inOut(Easing.sin) }),
-          withTiming(-8, { duration: 640, easing: Easing.inOut(Easing.sin) }),
-          withTiming(0, { duration: 480, easing: Easing.inOut(Easing.sin) })
-        ),
-        -1,
-        false
-      )
-    );
-
-    logoTranslateY.value = withRepeat(
+    // Subtle, steady iOS-style vertical breath (no wobbling or tilting)
+    floatY.value = withRepeat(
       withSequence(
-        withTiming(-7, { duration: 480, easing: Easing.inOut(Easing.quad) }),
-        withTiming(2, { duration: 480, easing: Easing.inOut(Easing.quad) })
+        withTiming(-5, { duration: 1200, easing: Easing.inOut(Easing.sin) }),
+        withTiming(0, { duration: 1200, easing: Easing.inOut(Easing.sin) })
       ),
       -1,
-      true
+      false
     );
 
-    logoTilt.value = withSequence(
-      withTiming(3.5, { duration: 320, easing: Easing.out(Easing.quad) }),
-      withRepeat(
-        withSequence(
-          withTiming(-3.5, { duration: 540, easing: Easing.inOut(Easing.sin) }),
-          withTiming(3.5, { duration: 540, easing: Easing.inOut(Easing.sin) })
-        ),
-        -1,
-        true
-      )
+    // Smooth glossy light sweep across the app logo card
+    sheenX.value = withRepeat(
+      withDelay(
+        350,
+        withTiming(150, { duration: 1100, easing: Easing.inOut(Easing.cubic) })
+      ),
+      -1,
+      false
     );
 
-    titleOpacity.value = withDelay(140, withTiming(1, { duration: 420 }));
+    titleOpacity.value = withDelay(150, withTiming(1, { duration: 400 }));
     titleTranslateY.value = withDelay(
-      140,
+      150,
       withSpring(0, { damping: 16, stiffness: 140 })
     );
 
     ringScale.value = withRepeat(
-      withTiming(1.45, { duration: 1500, easing: Easing.out(Easing.quad) }),
+      withTiming(1.48, { duration: 1600, easing: Easing.out(Easing.quad) }),
       -1,
       false
     );
     ringOpacity.value = withRepeat(
-      withTiming(0, { duration: 1500, easing: Easing.out(Easing.quad) }),
+      withTiming(0, { duration: 1600, easing: Easing.out(Easing.quad) }),
       -1,
       false
     );
 
-    shimmerX.value = withRepeat(
-      withTiming(210, { duration: 1150, easing: Easing.inOut(Easing.ease) }),
+    trackProgress.value = withRepeat(
+      withTiming(210, { duration: 1100, easing: Easing.inOut(Easing.ease) }),
       -1,
       false
     );
@@ -128,30 +114,29 @@ export function StartupSplashAnimation({ ready }: StartupSplashAnimationProps) {
       )
     );
 
-    const minTimer = setTimeout(() => setMinElapsed(true), 1350);
+    const minTimer = setTimeout(() => setMinElapsed(true), 1400);
     return () => clearTimeout(minTimer);
   }, [
     dot1,
     dot2,
     dot3,
+    floatY,
     iconOpacity,
     iconScale,
-    logoTilt,
-    logoTranslateX,
-    logoTranslateY,
     ringOpacity,
     ringScale,
-    shimmerX,
+    sheenX,
     titleOpacity,
     titleTranslateY,
+    trackProgress,
   ]);
 
   useEffect(() => {
     if (ready && minElapsed && !unmounted) {
-      containerScale.value = withTiming(1.04, { duration: 320, easing: Easing.out(Easing.quad) });
+      containerScale.value = withTiming(1.03, { duration: 300, easing: Easing.out(Easing.quad) });
       containerOpacity.value = withTiming(
         0,
-        { duration: 320, easing: Easing.out(Easing.quad) },
+        { duration: 300, easing: Easing.out(Easing.quad) },
         (finished) => {
           if (finished) {
             runOnJS(setUnmounted)(true);
@@ -168,12 +153,11 @@ export function StartupSplashAnimation({ ready }: StartupSplashAnimationProps) {
 
   const iconStyle = useAnimatedStyle(() => ({
     opacity: iconOpacity.value,
-    transform: [
-      { translateX: logoTranslateX.value },
-      { translateY: logoTranslateY.value },
-      { rotate: `${logoTilt.value}deg` },
-      { scale: iconScale.value },
-    ],
+    transform: [{ translateY: floatY.value }, { scale: iconScale.value }],
+  }));
+
+  const sheenStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: sheenX.value }, { rotate: '22deg' }],
   }));
 
   const ringStyle = useAnimatedStyle(() => ({
@@ -187,25 +171,39 @@ export function StartupSplashAnimation({ ready }: StartupSplashAnimationProps) {
   }));
 
   const shimmerStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: shimmerX.value }],
+    transform: [{ translateX: trackProgress.value }],
   }));
 
   const dot1Style = useAnimatedStyle(() => ({
     opacity: dot1.value,
-    transform: [{ scale: 0.75 + dot1.value * 0.3 }],
+    transform: [{ scale: 0.78 + dot1.value * 0.25 }],
   }));
 
   const dot2Style = useAnimatedStyle(() => ({
     opacity: dot2.value,
-    transform: [{ scale: 0.75 + dot2.value * 0.3 }],
+    transform: [{ scale: 0.78 + dot2.value * 0.25 }],
   }));
 
   const dot3Style = useAnimatedStyle(() => ({
     opacity: dot3.value,
-    transform: [{ scale: 0.75 + dot3.value * 0.3 }],
+    transform: [{ scale: 0.78 + dot3.value * 0.25 }],
   }));
 
   if (unmounted) return null;
+
+  const statusText =
+    backendStatus === 'connected'
+      ? 'Server connected'
+      : backendStatus === 'offline'
+        ? 'Starting in offline mode...'
+        : 'Connecting to server...';
+
+  const statusColor =
+    backendStatus === 'connected'
+      ? theme.success
+      : backendStatus === 'offline'
+        ? theme.warning
+        : theme.secondary;
 
   return (
     <Animated.View
@@ -226,12 +224,14 @@ export function StartupSplashAnimation({ ready }: StartupSplashAnimationProps) {
             style={[
               styles.logoBox,
               IosShadow,
-              {
-                borderColor: theme.heroBorder,
-              },
+              { borderColor: theme.heroBorder },
               iconStyle,
             ]}>
             <Image source={APP_LOGO} style={styles.logoImage} contentFit="contain" />
+            <Animated.View
+              pointerEvents="none"
+              style={[styles.sheenBeam, sheenStyle]}
+            />
           </Animated.View>
         </View>
 
@@ -250,6 +250,11 @@ export function StartupSplashAnimation({ ready }: StartupSplashAnimationProps) {
           <Animated.View
             style={[styles.progressSlider, { backgroundColor: theme.primary }, shimmerStyle]}
           />
+        </View>
+
+        <View style={styles.statusRow}>
+          <View style={[styles.statusDot, { backgroundColor: statusColor }]} />
+          <Text style={[styles.statusLabel, { color: theme.textSecondary }]}>{statusText}</Text>
         </View>
 
         <View style={styles.dotsRow}>
@@ -272,12 +277,12 @@ const styles = StyleSheet.create({
   centerStage: {
     zIndex: 2,
     alignItems: 'center',
-    gap: 20,
+    gap: 18,
     paddingHorizontal: 32,
   },
   iconContainer: {
-    width: 120,
-    height: 120,
+    width: 122,
+    height: 122,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -285,23 +290,30 @@ const styles = StyleSheet.create({
     position: 'absolute',
     width: 98,
     height: 98,
-    borderRadius: 16,
+    borderRadius: 22,
     borderWidth: 1.5,
   },
   logoBox: {
     width: 94,
     height: 94,
-    borderRadius: 14,
+    borderRadius: 20,
     borderWidth: 1,
     backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
-    padding: 6,
+    padding: 8,
   },
   logoImage: {
     width: '100%',
     height: '100%',
+  },
+  sheenBeam: {
+    position: 'absolute',
+    top: -28,
+    bottom: -28,
+    width: 34,
+    backgroundColor: 'rgba(255, 255, 255, 0.42)',
   },
   textBlock: {
     alignItems: 'center',
@@ -309,7 +321,7 @@ const styles = StyleSheet.create({
   },
   appTitle: {
     fontFamily: FontFamily.extrabold,
-    fontSize: 26,
+    fontSize: 27,
     letterSpacing: -0.6,
   },
   appSubtitle: {
@@ -318,17 +330,31 @@ const styles = StyleSheet.create({
     letterSpacing: 0.1,
   },
   progressTrack: {
-    width: 180,
+    width: 188,
     height: 5,
     borderRadius: 4,
     borderWidth: StyleSheet.hairlineWidth,
     overflow: 'hidden',
-    marginTop: 4,
+    marginTop: 2,
   },
   progressSlider: {
-    width: 76,
+    width: 78,
     height: '100%',
     borderRadius: 4,
+  },
+  statusRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+  statusDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+  },
+  statusLabel: {
+    fontFamily: FontFamily.semibold,
+    fontSize: 12,
   },
   dotsRow: {
     flexDirection: 'row',
@@ -338,6 +364,6 @@ const styles = StyleSheet.create({
   dot: {
     width: 7,
     height: 7,
-    borderRadius: 2.5,
+    borderRadius: 3.5,
   },
 });

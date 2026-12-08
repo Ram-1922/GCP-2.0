@@ -31,7 +31,7 @@ SplashScreen.preventAutoHideAsync().catch(() => {});
 function RootShell() {
   const { colorScheme } = useAppTheme();
   const theme = useTheme();
-  const { isAuthLoaded, isAuthenticated, user } = useAuth();
+  const { isAuthLoaded, isAuthenticated, user, backendStatus } = useAuth();
 
   return (
     <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
@@ -53,7 +53,7 @@ function RootShell() {
           )
         ) : null}
 
-        <StartupSplashAnimation ready={isAuthLoaded} />
+        <StartupSplashAnimation ready={isAuthLoaded} backendStatus={backendStatus} />
       </View>
     </ThemeProvider>
   );

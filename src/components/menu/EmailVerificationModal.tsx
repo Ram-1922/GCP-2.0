@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
   Linking,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -14,11 +16,13 @@ import {
 import { Icon3D } from '@/components/ui/Icon3D';
 import { FontFamily, IosShadow, Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
+import { useKeyboardInset } from '@/hooks/use-keyboard-inset';
 import { useTheme } from '@/hooks/use-theme';
 import { confirmEmailVerificationOtp, sendEmailVerificationOtp } from '@/services/api';
 
 export function EmailVerificationModal() {
   const theme = useTheme();
+  const keyboardHeight = useKeyboardInset();
   const { user, activeMenuModal, closeMenuModal, setUserProfile } = useAuth();
 
   const visible = activeMenuModal === 'email-verification' && Boolean(user);
@@ -101,7 +105,14 @@ export function EmailVerificationModal() {
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={closeMenuModal}>
-      <View style={styles.backdrop}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        style={[
+          styles.backdrop,
+          Platform.OS === 'android' && keyboardHeight > 0
+            ? { paddingBottom: keyboardHeight + Spacing.two }
+            : null,
+        ]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={closeMenuModal} />
         <View
           style={[
@@ -123,7 +134,10 @@ export function EmailVerificationModal() {
             </Pressable>
           </View>
 
-          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.body}>
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={styles.body}>
             <View
               style={[
                 styles.statusCard,
@@ -267,7 +281,7 @@ export function EmailVerificationModal() {
             {error ? <Text style={[styles.errorText, { color: theme.danger }]}>{error}</Text> : null}
           </ScrollView>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
