@@ -21,7 +21,7 @@ async function getTransporter() {
 
     const smtpUser = process.env.SMTP_USER.trim();
     const smtpPass = process.env.SMTP_PASS.replace(/\s+/g, '');
-    const from = process.env.SMTP_FROM?.trim() || `"SK Store Planner" <${smtpUser}>`;
+    const from = process.env.SMTP_FROM?.trim() || `"GCP-2.0" <${smtpUser}>`;
     const signature = `${host}:${port}:${secure}:${smtpUser}:${smtpPass}:${from}`;
 
     if (cachedSmtpBundle && cachedSmtpSignature === signature) {
@@ -56,7 +56,7 @@ async function getTransporter() {
     const testAccount = await nodemailer.createTestAccount();
     cachedEtherealTransport = {
       mode: 'test',
-      from: `"SK Store Planner" <${testAccount.user}>`,
+      from: `"GCP-2.0" <${testAccount.user}>`,
       transporter: nodemailer.createTransport({
         host: testAccount.smtp.host,
         port: testAccount.smtp.port,
@@ -74,10 +74,10 @@ async function getTransporter() {
 
 export async function sendOtpEmail(toEmail, otp, purpose) {
   const subjectMap = {
-    register: 'Verify your email for SK Store Planner',
-    login: 'Your SK Store Planner Sign-In OTP',
-    verify_email: 'Verify your email address — SK Store Planner',
-    forgot_password: 'Reset your SK Store Planner password',
+    register: 'Verify your email for GCP-2.0',
+    login: 'Your GCP-2.0 Sign-In OTP',
+    verify_email: 'Verify your email address — GCP-2.0',
+    forgot_password: 'Reset your GCP-2.0 password',
   };
 
   const titleMap = {
@@ -87,12 +87,12 @@ export async function sendOtpEmail(toEmail, otp, purpose) {
     forgot_password: 'Password Reset Verification Code',
   };
 
-  const subject = subjectMap[purpose] || 'Your SK Store Planner Verification Code';
+  const subject = subjectMap[purpose] || 'Your GCP-2.0 Verification Code';
   const heading = titleMap[purpose] || 'Verification Code';
 
   const html = `
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; max-width: 480px; margin: 0 auto; padding: 24px; background: #F2F5F9; border-radius: 12px; border: 1px solid #DCE3EE;">
-      <h2 style="color: #2563EB; margin: 0 0 6px;">SK Store Planner</h2>
+      <h2 style="color: #2563EB; margin: 0 0 6px;">GCP-2.0</h2>
       <p style="color: #0F172A; font-size: 15px; font-weight: 700; margin: 0 0 14px;">${heading}</p>
       <p style="color: #475569; font-size: 14px; line-height: 20px; margin: 0 0 18px;">
         Enter the 6-digit verification code below in the app. This code expires in 10 minutes.
@@ -106,7 +106,7 @@ export async function sendOtpEmail(toEmail, otp, purpose) {
     </div>
   `;
 
-  const text = `SK Store Planner — ${heading}\n\nYour 6-digit verification code is: ${otp}\nThis code expires in 10 minutes.`;
+  const text = `GCP-2.0 — ${heading}\n\nYour 6-digit verification code is: ${otp}\nThis code expires in 10 minutes.`;
 
   if (hasConfiguredSmtp()) {
     const { transporter, from } = await getTransporter();

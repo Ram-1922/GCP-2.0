@@ -1,10 +1,13 @@
 {
-  "name": "sk-store-planner-server",
+  "name": "gcp-2-0-server",
   "version": "1.0.0",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=20.0.0"
+  },
   "scripts": {
-    "start": "node src/index.js",
+    "start": "node --max-old-space-size=384 src/index.js",
     "dev": "node --watch src/index.js"
   },
   "dependencies": {

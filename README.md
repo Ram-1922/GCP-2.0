@@ -1,4 +1,4 @@
-# SK Store Planner
+# GCP-2.0
 
 A mobile-first multi-user shopping checklist, budget, and purchase-tracking application built with **Expo (React Native)**, **Expo Router**, **Express**, and **MongoDB Atlas**.
 
@@ -93,7 +93,7 @@ SMTP_PORT=465
 SMTP_SECURE=true
 SMTP_USER=your-sender@gmail.com
 SMTP_PASS=your-16-char-app-password
-SMTP_FROM="SK Store Planner" <your-sender@gmail.com>
+SMTP_FROM="GCP-2.0" <your-sender@gmail.com>
 ```
 
 > Make sure your current IP address (or `0.0.0.0/0` for development) is allowed under **MongoDB Atlas → Network Access**.
@@ -127,6 +127,22 @@ npx expo start
   ```
 
 - **Custom API URL (optional)**: Set `EXPO_PUBLIC_API_URL` if hosting the backend remotely. Otherwise, the client automatically tries `127.0.0.1:4000`, `localhost:4000`, your Metro LAN IP on port `4000`, and `10.0.2.2:4000` (Android emulator).
+
+---
+
+## Deploying Backend to Render
+
+A `render.yaml` Blueprint is included at the repository root:
+
+1. Push the repository to GitHub (make sure `server/.env` is **not** committed).
+2. In **Render → New + → Web Service** (or **Blueprint**), connect your repo and set:
+   - **Root Directory**: `server` *(critical — do not leave blank, otherwise Render runs the root Expo package and runs out of memory)*
+   - **Build Command**: `npm install`
+   - **Start Command**: `npm start` *(runs `node --max-old-space-size=384 src/index.js`)*
+   - **Health Check Path**: `/api/health`
+3. Add Environment Variables (`MONGODB_URI`, `JWT_SECRET`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, `NODE_OPTIONS=--max-old-space-size=384`).
+4. In MongoDB Atlas **Network Access**, allow `0.0.0.0/0` so Render servers can connect.
+5. Set `EXPO_PUBLIC_API_URL=https://<your-render-service>.onrender.com` before building the APK.
 
 ---
 

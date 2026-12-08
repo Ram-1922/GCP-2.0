@@ -336,7 +336,7 @@ export default function HomeScreen() {
 
   const displayShopName = isViewingConnector
     ? activeWorkspaceOwner?.shopName || `${activeWorkspaceOwner?.name}'s Store`
-    : user?.shopName || 'SK Store Planner';
+    : user?.shopName || 'GCP-2.0';
 
   const listHeader = (
     <View style={styles.headerContent}>

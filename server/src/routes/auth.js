@@ -212,12 +212,12 @@ router.post('/request-otp', otpRequestLimiter, async (req, res) => {
       message:
         sent.mode === 'smtp'
           ? `Verification OTP sent to ${email}`
-          : `Test SMTP preview ready for ${email} (configure SMTP_USER/SMTP_PASS in server/.env for real inbox delivery)`,
+          : `Test email preview ready for ${email}`,
     });
   } catch (err) {
     console.error('request-otp error:', err);
     return res.status(500).json({
-      error: `Failed to send verification email: ${err instanceof Error ? err.message : 'SMTP error'}`,
+      error: `Failed to send verification email: ${err instanceof Error ? err.message : 'Mail service error'}`,
     });
   }
 });
@@ -342,12 +342,12 @@ router.post('/request-login-otp', otpRequestLimiter, async (req, res) => {
       message:
         sent.mode === 'smtp'
           ? `Login OTP sent to ${email}`
-          : `Test SMTP preview ready for ${email}`,
+          : `Test email preview ready for ${email}`,
     });
   } catch (err) {
     console.error('request-login-otp error:', err);
     return res.status(500).json({
-      error: `Failed to send login OTP email: ${err instanceof Error ? err.message : 'SMTP error'}`,
+      error: `Failed to send login OTP email: ${err instanceof Error ? err.message : 'Mail service error'}`,
     });
   }
 });
@@ -408,12 +408,12 @@ router.post('/forgot-password-otp', otpRequestLimiter, async (req, res) => {
       message:
         sent.mode === 'smtp'
           ? `Password reset OTP sent to ${email}`
-          : `Test SMTP preview ready for ${email} (configure SMTP_USER & SMTP_PASS in server/.env for real inbox delivery)`,
+          : `Test email preview ready for ${email}`,
     });
   } catch (err) {
     console.error('forgot-password-otp error:', err);
     return res.status(500).json({
-      error: `Failed to send password reset email: ${err instanceof Error ? err.message : 'SMTP error'}`,
+      error: `Failed to send password reset email: ${err instanceof Error ? err.message : 'Mail service error'}`,
     });
   }
 });
@@ -481,12 +481,12 @@ router.post('/send-email-otp', requireAuth, otpRequestLimiter, async (req, res) 
       message:
         sent.mode === 'smtp'
           ? `Verification OTP sent to ${email}`
-          : `Test SMTP preview ready for ${email}`,
+          : `Test email preview ready for ${email}`,
     });
   } catch (err) {
     console.error('send-email-otp error:', err);
     return res.status(500).json({
-      error: `Failed to send verification email: ${err instanceof Error ? err.message : 'SMTP error'}`,
+      error: `Failed to send verification email: ${err instanceof Error ? err.message : 'Mail service error'}`,
     });
   }
 });
@@ -516,7 +516,7 @@ router.post('/verify-email-otp', requireAuth, authVerifyLimiter, async (req, res
 
     return res.json({
       user: req.user.toSafeJSON(),
-      message: 'Email address verified via SMTP OTP.',
+      message: 'Email address verified successfully.',
     });
   } catch (err) {
     console.error('verify-email-otp error:', err);

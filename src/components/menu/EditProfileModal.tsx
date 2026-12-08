@@ -136,7 +136,7 @@ export function EditProfileModal() {
         countryCode,
         phoneNumber: phoneNumber.trim(),
       });
-      setStatusMsg('Profile updated in MongoDB Atlas.');
+      setStatusMsg('Profile updated successfully.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to update profile.');
     } finally {

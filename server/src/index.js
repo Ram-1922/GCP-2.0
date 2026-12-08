@@ -16,6 +16,8 @@ const MONGODB_URI =
 let lastDbError = null;
 let isConnecting = false;
 
+mongoose.set('bufferCommands', false);
+
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
 
@@ -30,7 +32,7 @@ app.use((_req, res, next) => {
 app.use(cors());
 app.use(express.json({ limit: '10mb' }));
 
-// Strip MongoDB `$`-prefixed operator keys from incoming JSON bodies and queries to block NoSQL injection.
+// Strip `$`-prefixed operator keys from incoming JSON bodies and queries to block query injection.
 function stripDollarKeys(value) {
   if (Array.isArray(value)) {
     for (let i = 0; i < value.length; i++) {
@@ -60,14 +62,21 @@ app.use((req, _res, next) => {
   next();
 });
 
+app.get('/', (_req, res) => {
+  res.json({
+    ok: true,
+    service: 'GCP-2.0 API',
+    dbConnected: mongoose.connection.readyState === 1,
+  });
+});
+
 app.get('/api/health', (_req, res) => {
   const dbState = mongoose.connection.readyState;
   res.json({
     ok: true,
+    service: 'GCP-2.0 API',
     dbState,
     dbConnected: dbState === 1,
-    hasMongoUriInEnv: Boolean(process.env.MONGODB_URI),
-    lastDbError,
     timestamp: Date.now(),
   });
 });
@@ -77,10 +86,8 @@ function requireDatabase(_req, res, next) {
     return next();
   }
   return res.status(503).json({
-    error:
-      'MongoDB Atlas is not connected yet. Check that your current public IP (or 0.0.0.0/0) is whitelisted in MongoDB Atlas → Network Access. The server is retrying automatically.',
+    error: 'Database service is temporarily unavailable. Please try again in a few seconds.',
     dbState: mongoose.connection.readyState,
-    details: lastDbError,
   });
 }
 
@@ -98,25 +105,38 @@ async function connectMongoWithRetry() {
       minPoolSize: 2,
     });
     lastDbError = null;
-    console.log('Connected to MongoDB Atlas');
+    console.log('Connected to database');
   } catch (error) {
     lastDbError = error instanceof Error ? error.message : String(error);
-    console.error('MongoDB Atlas connection failed (will retry in 15s):', lastDbError);
+    console.error('Database connection failed (will retry in 15s):', lastDbError);
   } finally {
     isConnecting = false;
   }
 }
 
 mongoose.connection.on('disconnected', () => {
-  console.warn('MongoDB Atlas disconnected; will retry...');
+  console.warn('Database disconnected; will retry...');
 });
 
-app.listen(PORT, '0.0.0.0', () => {
-  console.log(`SK Store Planner API listening on http://0.0.0.0:${PORT}`);
+const server = app.listen(PORT, '0.0.0.0', () => {
+  console.log(`GCP-2.0 API listening on http://0.0.0.0:${PORT}`);
   connectMongoWithRetry();
-  setInterval(() => {
-    if (mongoose.connection.readyState !== 1) {
-      connectMongoWithRetry();
-    }
-  }, 15000);
 });
+
+const retryInterval = setInterval(() => {
+  if (mongoose.connection.readyState !== 1) {
+    connectMongoWithRetry();
+  }
+}, 15000);
+
+function shutdown(signal) {
+  console.log(`Received ${signal}; shutting down GCP-2.0 API...`);
+  clearInterval(retryInterval);
+  server.close(async () => {
+    await mongoose.disconnect().catch(() => {});
+    process.exit(0);
+  });
+}
+
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));

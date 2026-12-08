@@ -30,8 +30,11 @@ export function StartupSplashAnimation({ ready }: StartupSplashAnimationProps) {
 
   const containerOpacity = useSharedValue(1);
   const containerScale = useSharedValue(1);
-  const iconScale = useSharedValue(0.72);
+  const iconScale = useSharedValue(0.76);
   const iconOpacity = useSharedValue(0);
+  const logoTranslateX = useSharedValue(-52);
+  const logoTranslateY = useSharedValue(0);
+  const logoTilt = useSharedValue(-6);
   const ringScale = useSharedValue(0.9);
   const ringOpacity = useSharedValue(0.45);
   const titleTranslateY = useSharedValue(16);
@@ -42,8 +45,43 @@ export function StartupSplashAnimation({ ready }: StartupSplashAnimationProps) {
   const dot3 = useSharedValue(0.35);
 
   useEffect(() => {
-    iconOpacity.value = withTiming(1, { duration: 360 });
+    iconOpacity.value = withTiming(1, { duration: 320 });
     iconScale.value = withSpring(1, { damping: 13, stiffness: 150 });
+
+    // Moving cart-glide entrance + continuous lively floating/cruising boot motion
+    logoTranslateX.value = withSequence(
+      withSpring(0, { damping: 12, stiffness: 120 }),
+      withRepeat(
+        withSequence(
+          withTiming(8, { duration: 520, easing: Easing.inOut(Easing.sin) }),
+          withTiming(-8, { duration: 640, easing: Easing.inOut(Easing.sin) }),
+          withTiming(0, { duration: 480, easing: Easing.inOut(Easing.sin) })
+        ),
+        -1,
+        false
+      )
+    );
+
+    logoTranslateY.value = withRepeat(
+      withSequence(
+        withTiming(-7, { duration: 480, easing: Easing.inOut(Easing.quad) }),
+        withTiming(2, { duration: 480, easing: Easing.inOut(Easing.quad) })
+      ),
+      -1,
+      true
+    );
+
+    logoTilt.value = withSequence(
+      withTiming(3.5, { duration: 320, easing: Easing.out(Easing.quad) }),
+      withRepeat(
+        withSequence(
+          withTiming(-3.5, { duration: 540, easing: Easing.inOut(Easing.sin) }),
+          withTiming(3.5, { duration: 540, easing: Easing.inOut(Easing.sin) })
+        ),
+        -1,
+        true
+      )
+    );
 
     titleOpacity.value = withDelay(140, withTiming(1, { duration: 420 }));
     titleTranslateY.value = withDelay(
@@ -90,9 +128,23 @@ export function StartupSplashAnimation({ ready }: StartupSplashAnimationProps) {
       )
     );
 
-    const minTimer = setTimeout(() => setMinElapsed(true), 1250);
+    const minTimer = setTimeout(() => setMinElapsed(true), 1350);
     return () => clearTimeout(minTimer);
-  }, [dot1, dot2, dot3, iconOpacity, iconScale, ringOpacity, ringScale, shimmerX, titleOpacity, titleTranslateY]);
+  }, [
+    dot1,
+    dot2,
+    dot3,
+    iconOpacity,
+    iconScale,
+    logoTilt,
+    logoTranslateX,
+    logoTranslateY,
+    ringOpacity,
+    ringScale,
+    shimmerX,
+    titleOpacity,
+    titleTranslateY,
+  ]);
 
   useEffect(() => {
     if (ready && minElapsed && !unmounted) {
@@ -116,7 +168,12 @@ export function StartupSplashAnimation({ ready }: StartupSplashAnimationProps) {
 
   const iconStyle = useAnimatedStyle(() => ({
     opacity: iconOpacity.value,
-    transform: [{ scale: iconScale.value }],
+    transform: [
+      { translateX: logoTranslateX.value },
+      { translateY: logoTranslateY.value },
+      { rotate: `${logoTilt.value}deg` },
+      { scale: iconScale.value },
+    ],
   }));
 
   const ringStyle = useAnimatedStyle(() => ({
@@ -179,7 +236,7 @@ export function StartupSplashAnimation({ ready }: StartupSplashAnimationProps) {
         </View>
 
         <Animated.View style={[styles.textBlock, titleStyle]}>
-          <Text style={[styles.appTitle, { color: theme.text }]}>SK Store Planner</Text>
+          <Text style={[styles.appTitle, { color: theme.text }]}>GCP-2.0</Text>
           <Text style={[styles.appSubtitle, { color: theme.secondary }]}>
             Smart Grocery & Budget Ledger
           </Text>

@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "SK Store Planner",
+    "name": "GCP-2.0",
     "slug": "purchase_app",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -9,12 +9,12 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "bundleIdentifier": "com.sriram19.skstoreplanner",
-      "icon": "./assets/expo.icon"
+      "icon": "./assets/images/icon.png"
     },
     "android": {
       "package": "com.sriram19.skstoreplanner",
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#FFFFFF",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
@@ -40,8 +40,8 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Allow SK Store Planner to access your photos to set a profile photo.",
-          "cameraPermission": "Allow SK Store Planner to use your camera for a profile photo.",
+          "photosPermission": "Allow GCP-2.0 to access your photos to set a profile photo.",
+          "cameraPermission": "Allow GCP-2.0 to use your camera for a profile photo.",
           "microphonePermission": false
         }
       ],

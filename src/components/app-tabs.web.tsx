@@ -111,7 +111,7 @@ export function CustomTabList(props: TabListProps) {
           <View style={styles.brandBadge}>
             <Image source={APP_LOGO} style={styles.brandLogo} contentFit="contain" />
           </View>
-          <Text style={[styles.brandText, { color: '#FFFFFF' }]}>SK Store</Text>
+          <Text style={[styles.brandText, { color: '#FFFFFF' }]}>GCP-2.0</Text>
         </View>
 
         <View style={styles.tabsGroup}>

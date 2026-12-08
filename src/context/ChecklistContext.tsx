@@ -395,7 +395,7 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
   }, [checklists, activeChecklistId, isLoaded, user, activeWorkspaceOwnerId, storageKey]);
 
   const showPermissionOrSyncError = useCallback((err: unknown) => {
-    const message = err instanceof Error ? err.message : 'Unable to sync change with MongoDB Atlas.';
+    const message = err instanceof Error ? err.message : 'Unable to sync change with the server.';
     Alert.alert('Action Not Allowed', message);
   }, []);
 

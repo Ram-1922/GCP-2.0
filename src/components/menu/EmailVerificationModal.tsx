@@ -91,7 +91,7 @@ export function EmailVerificationModal() {
       setOtpCode('');
       setDevOtp(null);
       setPreviewUrl(null);
-      setStatusMsg(res.message || 'Email verified via SMTP OTP!');
+      setStatusMsg(res.message || 'Email verified successfully!');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Invalid OTP.');
     } finally {
@@ -147,8 +147,8 @@ export function EmailVerificationModal() {
                 </Text>
                 <Text style={[styles.statusSub, { color: theme.textSecondary }]}>
                   {isEmailAlreadyVerified
-                    ? `${user.email} is verified via SMTP email OTP.`
-                    : 'Verify your email address using a 6-digit SMTP code.'}
+                    ? `${user.email} is verified.`
+                    : 'Verify your email address using a 6-digit verification code.'}
                 </Text>
               </View>
             </View>
@@ -191,7 +191,7 @@ export function EmailVerificationModal() {
                 ) : (
                   <Text style={[styles.primaryBtnText, { color: theme.primaryText }]}>
                     {isEmailAlreadyVerified
-                      ? 'Re-verify Email with SMTP OTP'
+                      ? 'Re-verify Email with OTP'
                       : 'Send Verification OTP'}
                   </Text>
                 )}
@@ -222,7 +222,7 @@ export function EmailVerificationModal() {
                       { backgroundColor: theme.primaryBg, borderColor: theme.primary },
                     ]}>
                     <Text style={[styles.devOtpText, { color: theme.primary }]}>
-                      Test SMTP OTP: {devOtp} (Tap to fill)
+                      Test OTP: {devOtp} (Tap to fill)
                     </Text>
                   </Pressable>
                 ) : null}
@@ -231,7 +231,7 @@ export function EmailVerificationModal() {
                     onPress={() => Linking.openURL(previewUrl).catch(() => {})}
                     style={styles.previewLink}>
                     <Text style={[styles.previewLinkText, { color: theme.accent }]}>
-                      Open Ethereal Email Preview ↗
+                      Open Email Preview ↗
                     </Text>
                   </Pressable>
                 ) : null}

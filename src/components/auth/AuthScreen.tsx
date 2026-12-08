@@ -258,9 +258,9 @@ export function AuthScreen() {
               <View style={styles.heroTextCol}>
                 <View style={styles.heroEyebrowPill}>
                   <View style={styles.heroEyebrowDot} />
-                  <Text style={styles.heroEyebrow}>MONGODB ATLAS SYNC</Text>
+                  <Text style={styles.heroEyebrow}>CLOUD SYNC & COLLABORATION</Text>
                 </View>
-                <Text style={styles.heroTitle}>SK Store Planner</Text>
+                <Text style={styles.heroTitle}>GCP-2.0</Text>
               </View>
               <Pressable
                 onPress={toggleTheme}
@@ -272,7 +272,7 @@ export function AuthScreen() {
             </View>
             <View style={styles.heroDescBox}>
               <Text style={styles.heroSub}>
-                Sign in with your password, or create a verified account via SMTP Email OTP to sync
+                Sign in with your password, or create a verified account via Email OTP to sync
                 checklists and collaborate with connected partners.
               </Text>
             </View>
@@ -430,7 +430,7 @@ export function AuthScreen() {
                     Forgot Password — Email OTP Recovery
                   </Text>
                   <Text style={[styles.verifySub, { color: theme.textSecondary }]}>
-                    Verify your registered email with a 6-digit SMTP OTP to set a new password.
+                    Verify your registered email with a 6-digit Email OTP to set a new password.
                   </Text>
                 </View>
 
@@ -493,7 +493,7 @@ export function AuthScreen() {
                             { backgroundColor: theme.primaryBg, borderColor: theme.primary },
                           ]}>
                           <Text style={[styles.otpBannerText, { color: theme.primary }]}>
-                            Test SMTP Fallback OTP: {resetDevOtp} (Tap to fill)
+                            Test Fallback OTP: {resetDevOtp} (Tap to fill)
                           </Text>
                         </Pressable>
                       ) : null}
@@ -783,8 +783,8 @@ export function AuthScreen() {
                       Verify {email.trim().toLowerCase()}
                     </Text>
                     <Text style={[styles.verifySub, { color: theme.textSecondary }]}>
-                      Enter the 6-digit SMTP verification OTP sent to your email to create your
-                      account and unique User ID (SK-XXXXXX) in MongoDB Atlas.
+                      Enter the 6-digit verification OTP sent to your email to create your account
+                      and unique User ID (SK-XXXXXX).
                     </Text>
                   </View>
 
@@ -821,7 +821,7 @@ export function AuthScreen() {
                         { backgroundColor: theme.primaryBg, borderColor: theme.primary },
                       ]}>
                       <Text style={[styles.otpBannerText, { color: theme.primary }]}>
-                        Test SMTP Fallback OTP: {regDevOtp} (Tap to fill)
+                        Test Fallback OTP: {regDevOtp} (Tap to fill)
                       </Text>
                     </Pressable>
                   ) : null}

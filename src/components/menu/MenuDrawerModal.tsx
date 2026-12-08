@@ -298,7 +298,7 @@ export function MenuDrawerModal() {
                   </View>
                 </View>
                 <Text style={[styles.menuRowSub, { color: theme.textSecondary }]}>
-                  Verify your email via SMTP OTP
+                  Verify your email via OTP
                 </Text>
               </View>
               <Text style={[styles.chevron, { color: theme.textSecondary }]}>›</Text>
