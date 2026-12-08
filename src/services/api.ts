@@ -14,7 +14,7 @@ import {
 } from '@/types/checklist';
 import { getAuthToken } from '@/utils/token-storage';
 
-const DEPLOYED_API_URL = '';
+const DEPLOYED_API_URL = 'https://gcp-2-0.vercel.app';
 
 function buildCandidateBaseUrls(): string[] {
   const candidates: string[] = [];
@@ -23,7 +23,7 @@ function buildCandidateBaseUrls(): string[] {
     candidates.push(envUrl.replace(/\/$/, ''));
   }
 
-  // Primary deployed backend URL (e.g. Vercel deployment)
+  // Primary deployed backend URL on Vercel
   if (DEPLOYED_API_URL) {
     candidates.push(DEPLOYED_API_URL);
   }
@@ -52,7 +52,7 @@ function buildCandidateBaseUrls(): string[] {
 }
 
 const BASE_URLS = buildCandidateBaseUrls();
-let activeBaseUrl = BASE_URLS[0] ?? 'http://127.0.0.1:4000';
+let activeBaseUrl = BASE_URLS[0] ?? DEPLOYED_API_URL;
 
 const httpClient = axios.create({
   headers: {

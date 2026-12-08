@@ -1,8 +1,6 @@
 import { Image, type ImageSource } from 'expo-image';
 import { StyleSheet, View, type ViewStyle } from 'react-native';
 
-import { useAppTheme } from '@/context/ThemeContext';
-
 export type Icon3DName =
   | 'store'
   | 'bell'
@@ -26,8 +24,6 @@ export type Icon3DName =
   | 'email'
   | 'connections'
   | 'settings'
-  | 'sun'
-  | 'moon'
   | 'signout'
   | 'lock'
   | 'wallet'
@@ -89,8 +85,6 @@ const ICON_SPECS: Record<Icon3DName, IconAssetSpec> = {
     defaultTone: 'terracotta',
   },
   settings: { source: require('@/assets/images/icons/settings.png'), defaultTone: 'stone' },
-  sun: { source: require('@/assets/images/icons/sun.png'), defaultTone: 'amber' },
-  moon: { source: require('@/assets/images/icons/moon.png'), defaultTone: 'plum' },
   signout: { source: require('@/assets/images/icons/signout.png'), defaultTone: 'crimson' },
   lock: { source: require('@/assets/images/icons/lock.png'), defaultTone: 'amber' },
   wallet: { source: require('@/assets/images/icons/wallet.png'), defaultTone: 'sage' },
@@ -174,52 +168,6 @@ const TONE_PALETTE_LIGHT: Record<
   },
 };
 
-const TONE_PALETTE_DARK: Record<
-  Icon3DTone,
-  { bg: string; border: string; tint: string }
-> = {
-  terracotta: {
-    bg: 'rgba(59, 130, 246, 0.20)',
-    border: 'rgba(96, 165, 250, 0.34)',
-    tint: '#60A5FA',
-  },
-  slate: {
-    bg: 'rgba(34, 211, 238, 0.17)',
-    border: 'rgba(34, 211, 238, 0.32)',
-    tint: '#22D3EE',
-  },
-  plum: {
-    bg: 'rgba(34, 211, 238, 0.20)',
-    border: 'rgba(103, 232, 249, 0.34)',
-    tint: '#67E8F9',
-  },
-  sage: {
-    bg: 'rgba(74, 222, 128, 0.18)',
-    border: 'rgba(74, 222, 128, 0.32)',
-    tint: '#4ADE80',
-  },
-  amber: {
-    bg: 'rgba(251, 191, 36, 0.18)',
-    border: 'rgba(251, 191, 36, 0.30)',
-    tint: '#FBBF24',
-  },
-  crimson: {
-    bg: 'rgba(248, 113, 113, 0.18)',
-    border: 'rgba(248, 113, 113, 0.30)',
-    tint: '#F87171',
-  },
-  stone: {
-    bg: 'rgba(148, 163, 184, 0.18)',
-    border: 'rgba(148, 163, 184, 0.28)',
-    tint: '#E2E8F0',
-  },
-  espresso: {
-    bg: 'rgba(255, 255, 255, 0.22)',
-    border: 'rgba(255, 255, 255, 0.34)',
-    tint: '#FFFFFF',
-  },
-};
-
 export type Icon3DSize = 'xs' | 'sm' | 'md' | 'lg' | 'xl';
 
 const SIZE_METRICS: Record<Icon3DSize, { box: number; radius: number; glyph: number }> = {
@@ -242,11 +190,9 @@ interface Icon3DProps {
  * Uses expo-image instead of font-based SymbolView so every icon sits dead-center.
  */
 export function Icon3D({ name, size = 'md', tone, style }: Icon3DProps) {
-  const { colorScheme } = useAppTheme();
   const spec = ICON_SPECS[name];
   const resolvedTone = tone ?? spec.defaultTone;
-  const palette =
-    colorScheme === 'dark' ? TONE_PALETTE_DARK[resolvedTone] : TONE_PALETTE_LIGHT[resolvedTone];
+  const palette = TONE_PALETTE_LIGHT[resolvedTone];
   const metrics = SIZE_METRICS[size];
 
   const isColoredOnPrimaryButton = resolvedTone === 'espresso' && !spec.monochrome;

@@ -10,7 +10,6 @@ import {
 import { ImageBackground, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Colors, FontFamily, IosShadow, MaxContentWidth, Radii, Spacing } from '@/constants/theme';
-import { useAppTheme } from '@/context/ThemeContext';
 
 import { MenuButton } from './menu/MenuButton';
 
@@ -80,8 +79,7 @@ export function TabButton({
 }
 
 export function CustomTabList(props: TabListProps) {
-  const { colorScheme } = useAppTheme();
-  const colors = Colors[colorScheme];
+  const colors = Colors.light;
 
   return (
     <View {...props} style={styles.tabListContainer}>
@@ -102,8 +100,7 @@ export function CustomTabList(props: TabListProps) {
           style={[
             styles.scrim,
             {
-              backgroundColor:
-                colorScheme === 'dark' ? 'rgba(6, 15, 42, 0.50)' : 'rgba(7, 24, 68, 0.24)',
+              backgroundColor: 'rgba(7, 24, 68, 0.24)',
             },
           ]}
         />

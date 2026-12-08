@@ -5,7 +5,7 @@ import {
   PlusJakartaSans_700Bold,
   PlusJakartaSans_800ExtraBold,
 } from '@expo-google-fonts/plus-jakarta-sans';
-import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router';
+import { DefaultTheme, ThemeProvider } from 'expo-router';
 import { useFonts } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
@@ -23,19 +23,17 @@ import { SettingsModal } from '@/components/menu/SettingsModal';
 import { StartupSplashAnimation } from '@/components/StartupSplashAnimation';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { ChecklistProvider } from '@/context/ChecklistContext';
-import { AppThemeProvider, useAppTheme } from '@/context/ThemeContext';
 import { useTheme } from '@/hooks/use-theme';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 function RootShell() {
-  const { colorScheme } = useAppTheme();
   const theme = useTheme();
   const { isAuthLoaded, isAuthenticated, user, backendStatus } = useAuth();
 
   return (
-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <StatusBar style={colorScheme === 'dark' ? 'light' : 'dark'} />
+    <ThemeProvider value={DefaultTheme}>
+      <StatusBar style="dark" />
       <View style={[styles.root, { backgroundColor: theme.background }]}>
         {isAuthLoaded ? (
           !isAuthenticated || !user ? (
@@ -87,11 +85,9 @@ export default function TabLayout() {
   }
 
   return (
-    <AppThemeProvider>
-      <AuthProvider>
-        <RootShell />
-      </AuthProvider>
-    </AppThemeProvider>
+    <AuthProvider>
+      <RootShell />
+    </AuthProvider>
   );
 }
 

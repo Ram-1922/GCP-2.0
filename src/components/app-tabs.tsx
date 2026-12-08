@@ -4,7 +4,6 @@ import { ImageBackground, Pressable, StyleSheet, Text, View } from 'react-native
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { FontFamily, IosShadow, Radii } from '@/constants/theme';
-import { useAppTheme } from '@/context/ThemeContext';
 import { useTheme } from '@/hooks/use-theme';
 
 const HOME_HEADER_BG = require('@/assets/images/home-header-bg.png');
@@ -56,7 +55,6 @@ const TAB_CONFIG: Record<string, TabConfig> = {
 
 function UniqueBottomDockBar({ state, navigation }: DockTabBarProps) {
   const theme = useTheme();
-  const { colorScheme } = useAppTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
 
@@ -82,8 +80,7 @@ function UniqueBottomDockBar({ state, navigation }: DockTabBarProps) {
           style={[
             styles.dockScrim,
             {
-              backgroundColor:
-                colorScheme === 'dark' ? 'rgba(6, 15, 42, 0.50)' : 'rgba(7, 24, 68, 0.24)',
+              backgroundColor: 'rgba(7, 24, 68, 0.24)',
             },
           ]}
         />

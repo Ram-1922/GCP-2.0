@@ -21,7 +21,7 @@ A mobile-first multi-user shopping checklist, budget, and purchase-tracking appl
   - Sign in with email, User ID (`SK-...`), or phone + password (with password visibility toggle and country-flag phone picker).
   - Forgot-password recovery via 6-digit SMTP email OTP.
 - **UI & Theming**:
-  - Light and Dark themes with high-contrast glass cards, edge-to-edge home hero banner, bottom dock navigation, startup splash animation, and custom centered icons.
+  - Clean light glassmorphic UI with high-contrast cards, edge-to-edge home hero banner, bottom dock navigation, startup splash animation, and custom centered icons.
 
 ---
 
@@ -48,8 +48,8 @@ purchase_app/
 ├── src/
 │   ├── app/                # Expo Router screens (_layout.tsx, index.tsx, checklist.tsx, history.tsx)
 │   ├── components/         # UI components, AuthScreen, MenuDrawer, Checklist & History modals
-│   ├── constants/          # Light & dark themes, typography, radii, shadows
-│   ├── context/            # AuthContext, ChecklistContext, ThemeContext
+│   ├── constants/          # Light theme, typography, radii, shadows
+│   ├── context/            # AuthContext, ChecklistContext
 │   ├── hooks/              # use-theme hook
 │   ├── services/           # Axios API client with host auto-detection
 │   ├── types/              # TypeScript domain models

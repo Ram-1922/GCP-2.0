@@ -31,7 +31,6 @@ import { PaymentModeBadge, PaymentModeSelector } from '@/components/ui/PaymentMo
 import { BottomTabInset, FontFamily, IosShadow, MaxContentWidth, Radii, Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
 import { useChecklistContext } from '@/context/ChecklistContext';
-import { useAppTheme } from '@/context/ThemeContext';
 import { useKeyboardInset } from '@/hooks/use-keyboard-inset';
 import { useTheme } from '@/hooks/use-theme';
 import { Checklist, PaymentMethod } from '@/types/checklist';
@@ -214,7 +213,6 @@ const HomeChecklistCard = memo(function HomeChecklistCard({
 
 export default function HomeScreen() {
   const theme = useTheme();
-  const { colorScheme } = useAppTheme();
   const safeAreaInsets = useSafeAreaInsets();
   const keyboardHeight = useKeyboardInset();
   const { user, activePermissions, activeWorkspaceOwner, isViewingConnector } = useAuth();
@@ -360,8 +358,7 @@ export default function HomeScreen() {
           style={[
             styles.heroScrim,
             {
-              backgroundColor:
-                colorScheme === 'dark' ? 'rgba(6, 15, 42, 0.50)' : 'rgba(7, 24, 68, 0.22)',
+              backgroundColor: 'rgba(7, 24, 68, 0.22)',
             },
           ]}
         />

@@ -5,7 +5,6 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Switch,
   Text,
   View,
 } from 'react-native';
@@ -16,7 +15,6 @@ import { UserAvatar } from '@/components/menu/UserAvatar';
 import { Icon3D } from '@/components/ui/Icon3D';
 import { FontFamily, IosShadow, Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
-import { useAppTheme } from '@/context/ThemeContext';
 import { useTheme } from '@/hooks/use-theme';
 import { ConnectionPermissions } from '@/types/checklist';
 
@@ -33,7 +31,6 @@ function describePermissions(perms: ConnectionPermissions): string {
 export function MenuDrawerModal() {
   const theme = useTheme();
   const safeAreaInsets = useSafeAreaInsets();
-  const { colorScheme, toggleTheme } = useAppTheme();
   const {
     user,
     accessibleWorkspaces,
@@ -222,31 +219,6 @@ export function MenuDrawerModal() {
                   </Text>
                 ) : null}
               </View>
-            </View>
-
-            {/* Dark Theme Toggle */}
-            <View
-              style={[
-                styles.menuRow,
-                { backgroundColor: theme.inputBg, borderColor: theme.border },
-              ]}>
-              <Icon3D
-                name={colorScheme === 'dark' ? 'moon' : 'sun'}
-                size="md"
-                tone={colorScheme === 'dark' ? 'plum' : 'amber'}
-              />
-              <View style={styles.menuRowTextCol}>
-                <Text style={[styles.menuRowTitle, { color: theme.text }]}>Dark Theme</Text>
-                <Text style={[styles.menuRowSub, { color: theme.textSecondary }]}>
-                  {colorScheme === 'dark' ? 'Dark glass mode on' : 'Light iOS glass mode on'}
-                </Text>
-              </View>
-              <Switch
-                value={colorScheme === 'dark'}
-                onValueChange={toggleTheme}
-                trackColor={{ false: theme.border, true: theme.primary }}
-                thumbColor="#FFFFFF"
-              />
             </View>
 
             {/* Edit Profile (now holds Name, Shop Name, Photo, Email, Phone) */}

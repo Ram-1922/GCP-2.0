@@ -20,7 +20,6 @@ import { BlueGradientButton } from '@/components/ui/BlueGradientButton';
 import { PasswordInput } from '@/components/ui/PasswordInput';
 import { FontFamily, IosShadow, MaxContentWidth, Radii, Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
-import { useAppTheme } from '@/context/ThemeContext';
 import { useKeyboardInset } from '@/hooks/use-keyboard-inset';
 import { useTheme } from '@/hooks/use-theme';
 import {
@@ -38,7 +37,6 @@ type AuthMode = 'signin' | 'register';
 
 export function AuthScreen() {
   const theme = useTheme();
-  const { colorScheme, toggleTheme } = useAppTheme();
   const { completeAuth, backendStatus, retryBackendConnection } = useAuth();
   const safeAreaInsets = useSafeAreaInsets();
   const keyboardHeight = useKeyboardInset();
@@ -234,8 +232,7 @@ export function AuthScreen() {
         style={[
           styles.bgOverlay,
           {
-            backgroundColor:
-              colorScheme === 'dark' ? 'rgba(9, 17, 36, 0.84)' : 'rgba(255, 255, 255, 0.04)',
+            backgroundColor: 'rgba(255, 255, 255, 0.04)',
           },
         ]}
       />
@@ -275,13 +272,6 @@ export function AuthScreen() {
                 </View>
                 <Text style={styles.heroTitle}>GCP-2.0</Text>
               </View>
-              <Pressable
-                onPress={toggleTheme}
-                style={({ pressed }) => [styles.themeBtn, pressed && { opacity: 0.8 }]}>
-                <Text style={styles.themeBtnText}>
-                  {colorScheme === 'dark' ? '☀️ Light' : '🌙 Dark'}
-                </Text>
-              </Pressable>
             </View>
             <View style={styles.heroDescBox}>
               <Text style={styles.heroSub}>
@@ -1017,19 +1007,6 @@ const styles = StyleSheet.create({
     fontSize: 24,
     letterSpacing: -0.5,
     color: '#FFFFFF',
-  },
-  themeBtn: {
-    paddingHorizontal: 11,
-    paddingVertical: 8,
-    borderRadius: Radii.chip,
-    backgroundColor: 'rgba(255, 255, 255, 0.94)',
-    borderColor: '#FFFFFF',
-    borderWidth: 1,
-  },
-  themeBtnText: {
-    fontFamily: FontFamily.bold,
-    fontSize: 12,
-    color: '#0F172A',
   },
   heroDescBox: {
     borderRadius: Radii.inner,
