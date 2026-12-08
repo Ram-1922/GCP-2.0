@@ -6,6 +6,8 @@ server/node_modules/
 
 # Expo & build outputs
 .expo/
+.vercel/
+server/.vercel/
 dist/
 web-build/
 expo-env.d.ts

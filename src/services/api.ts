@@ -14,7 +14,7 @@ import {
 } from '@/types/checklist';
 import { getAuthToken } from '@/utils/token-storage';
 
-const DEPLOYED_API_URL = 'https://gcp-2-0-api.onrender.com';
+const DEPLOYED_API_URL = '';
 
 function buildCandidateBaseUrls(): string[] {
   const candidates: string[] = [];
@@ -23,8 +23,10 @@ function buildCandidateBaseUrls(): string[] {
     candidates.push(envUrl.replace(/\/$/, ''));
   }
 
-  // Primary deployed backend on Render
-  candidates.push(DEPLOYED_API_URL);
+  // Primary deployed backend URL (e.g. Vercel deployment)
+  if (DEPLOYED_API_URL) {
+    candidates.push(DEPLOYED_API_URL);
+  }
 
   // Local development fallbacks (adb reverse / Metro LAN / Android emulator)
   candidates.push('http://127.0.0.1:4000');
@@ -50,7 +52,7 @@ function buildCandidateBaseUrls(): string[] {
 }
 
 const BASE_URLS = buildCandidateBaseUrls();
-let activeBaseUrl = BASE_URLS[0] ?? DEPLOYED_API_URL;
+let activeBaseUrl = BASE_URLS[0] ?? 'http://127.0.0.1:4000';
 
 const httpClient = axios.create({
   headers: {

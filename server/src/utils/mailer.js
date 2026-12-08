@@ -212,7 +212,7 @@ async function getSmtpTransporter() {
 export async function sendOtpEmail(toEmail, otp, purpose) {
   const content = buildOtpEmailContent(otp, purpose);
 
-  // 1. HTTPS email webhook (e.g. Google Apps Script GmailApp over port 443 — bypasses Render SMTP port blocks)
+  // 1. HTTPS email webhook (e.g. Google Apps Script GmailApp over port 443)
   if (hasConfiguredWebhook()) {
     return sendViaWebhook(toEmail, content);
   }
@@ -227,7 +227,7 @@ export async function sendOtpEmail(toEmail, otp, purpose) {
     return sendViaResendApi(toEmail, content);
   }
 
-  // 4. Direct SMTP (works locally or on port 2525; Render free tier blocks outbound ports 25/465/587)
+  // 4. Direct SMTP (works locally, on Vercel, or on port 2525)
   if (hasConfiguredSmtp()) {
     const { transporter, from, port } = await getSmtpTransporter();
     try {

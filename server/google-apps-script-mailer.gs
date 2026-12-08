@@ -1,6 +1,6 @@
 // Deploy this as a Web App at https://script.google.com under srirammurugan1906@gmail.com
 // (Execute as: Me | Who has access: Anyone)
-// Then add EMAIL_WEBHOOK_URL and EMAIL_WEBHOOK_SECRET to Render Environment Variables.
+// Then add EMAIL_WEBHOOK_URL and EMAIL_WEBHOOK_SECRET to Vercel Environment Variables.
 
 function doPost(e) {
   try {

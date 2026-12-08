@@ -15,6 +15,7 @@ const MONGODB_URI =
 
 let lastDbError = null;
 let isConnecting = false;
+const isVercel = Boolean(process.env.VERCEL);
 
 mongoose.set('bufferCommands', false);
 
@@ -70,7 +71,52 @@ app.get('/', (_req, res) => {
   });
 });
 
-app.get('/api/health', (_req, res) => {
+async function ensureDatabaseConnected() {
+  if (mongoose.connection.readyState === 1) {
+    return true;
+  }
+  if (globalThis.__gcpMongoosePromise) {
+    try {
+      await globalThis.__gcpMongoosePromise;
+      return mongoose.connection.readyState === 1;
+    } catch {
+      return false;
+    }
+  }
+
+  isConnecting = true;
+  globalThis.__gcpMongoosePromise = mongoose
+    .connect(MONGODB_URI, {
+      serverSelectionTimeoutMS: 8000,
+      maxPoolSize: isVercel ? 5 : 10,
+      minPoolSize: isVercel ? 0 : 2,
+    })
+    .then(() => {
+      lastDbError = null;
+      console.log('Connected to database');
+    })
+    .catch((error) => {
+      lastDbError = error instanceof Error ? error.message : String(error);
+      console.error('Database connection failed:', lastDbError);
+      throw error;
+    })
+    .finally(() => {
+      isConnecting = false;
+      globalThis.__gcpMongoosePromise = null;
+    });
+
+  try {
+    await globalThis.__gcpMongoosePromise;
+    return mongoose.connection.readyState === 1;
+  } catch {
+    return false;
+  }
+}
+
+app.get('/api/health', async (_req, res) => {
+  if (isVercel && mongoose.connection.readyState !== 1) {
+    await ensureDatabaseConnected();
+  }
   const dbState = mongoose.connection.readyState;
   res.json({
     ok: true,
@@ -81,8 +127,11 @@ app.get('/api/health', (_req, res) => {
   });
 });
 
-function requireDatabase(_req, res, next) {
+async function requireDatabase(_req, res, next) {
   if (mongoose.connection.readyState === 1) {
+    return next();
+  }
+  if (await ensureDatabaseConnected()) {
     return next();
   }
   return res.status(503).json({
@@ -95,48 +144,33 @@ app.use('/api/auth', requireDatabase, authRoutes);
 app.use('/api/connections', requireDatabase, connectionRoutes);
 app.use('/api/checklists', requireDatabase, checklistRoutes);
 
-async function connectMongoWithRetry() {
-  if (isConnecting || mongoose.connection.readyState === 1) return;
-  isConnecting = true;
-  try {
-    await mongoose.connect(MONGODB_URI, {
-      serverSelectionTimeoutMS: 8000,
-      maxPoolSize: 10,
-      minPoolSize: 2,
-    });
-    lastDbError = null;
-    console.log('Connected to database');
-  } catch (error) {
-    lastDbError = error instanceof Error ? error.message : String(error);
-    console.error('Database connection failed (will retry in 15s):', lastDbError);
-  } finally {
-    isConnecting = false;
-  }
-}
-
 mongoose.connection.on('disconnected', () => {
-  console.warn('Database disconnected; will retry...');
+  console.warn('Database disconnected; will reconnect on demand...');
 });
 
-const server = app.listen(PORT, '0.0.0.0', () => {
-  console.log(`GCP-2.0 API listening on http://0.0.0.0:${PORT}`);
-  connectMongoWithRetry();
-});
-
-const retryInterval = setInterval(() => {
-  if (mongoose.connection.readyState !== 1) {
-    connectMongoWithRetry();
-  }
-}, 15000);
-
-function shutdown(signal) {
-  console.log(`Received ${signal}; shutting down GCP-2.0 API...`);
-  clearInterval(retryInterval);
-  server.close(async () => {
-    await mongoose.disconnect().catch(() => {});
-    process.exit(0);
+if (!isVercel) {
+  const server = app.listen(PORT, '0.0.0.0', () => {
+    console.log(`GCP-2.0 API listening on http://0.0.0.0:${PORT}`);
+    ensureDatabaseConnected();
   });
+
+  const retryInterval = setInterval(() => {
+    if (mongoose.connection.readyState !== 1 && !isConnecting) {
+      ensureDatabaseConnected();
+    }
+  }, 15000);
+
+  function shutdown(signal) {
+    console.log(`Received ${signal}; shutting down GCP-2.0 API...`);
+    clearInterval(retryInterval);
+    server.close(async () => {
+      await mongoose.disconnect().catch(() => {});
+      process.exit(0);
+    });
+  }
+
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => shutdown('SIGINT'));
 }
 
-process.on('SIGTERM', () => shutdown('SIGTERM'));
-process.on('SIGINT', () => shutdown('SIGINT'));
+export default app;

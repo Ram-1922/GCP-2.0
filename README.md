@@ -130,19 +130,17 @@ npx expo start
 
 ---
 
-## Deploying Backend to Render
+## Deploying Backend to Vercel
 
-A `render.yaml` Blueprint is included at the repository root:
+The `server/` directory is configured for Vercel Serverless (`server/api/index.js` + `server/vercel.json`):
 
 1. Push the repository to GitHub (make sure `server/.env` is **not** committed).
-2. In **Render → New + → Web Service** (or **Blueprint**), connect your repo and set:
-   - **Root Directory**: `server` *(critical — do not leave blank, otherwise Render runs the root Expo package and runs out of memory)*
-   - **Build Command**: `npm install`
-   - **Start Command**: `npm start` *(runs `node --max-old-space-size=384 src/index.js`)*
-   - **Health Check Path**: `/api/health`
-3. Add Environment Variables (`MONGODB_URI`, `JWT_SECRET`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, `NODE_OPTIONS=--max-old-space-size=384`).
-4. In MongoDB Atlas **Network Access**, allow `0.0.0.0/0` so Render servers can connect.
-5. Set `EXPO_PUBLIC_API_URL=https://<your-render-service>.onrender.com` before building the APK.
+2. In **Vercel → Add New → Project**, import your repository and set:
+   - **Root Directory**: `server` *(critical — do not leave blank, otherwise Vercel tries to build the root Expo app)*
+   - **Framework Preset**: `Other` (or `Express`)
+3. Add Environment Variables (`MONGODB_URI`, `JWT_SECRET`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` — or `EMAIL_WEBHOOK_URL` / `BREVO_API_KEY`).
+4. In MongoDB Atlas **Network Access**, allow `0.0.0.0/0` so Vercel serverless functions can connect.
+5. Set `EXPO_PUBLIC_API_URL=https://<your-vercel-project>.vercel.app` in `.env` and `eas.json` before building the APK.
 
 ---
 
