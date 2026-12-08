@@ -14,12 +14,21 @@ export const PRODUCT_CATEGORIES = [
 
 export type ProductCategory = (typeof PRODUCT_CATEGORIES)[number];
 
+export interface ActorSummary {
+  id: string;
+  userCode?: string;
+  name: string;
+  shopName?: string;
+  profilePhoto?: string | null;
+}
+
 export interface PaymentEntry {
   id: string;
   amount: number;
   paymentMethod: PaymentMethod;
   timestamp: number;
   note?: string;
+  addedBy?: ActorSummary | null;
 }
 
 export interface ChecklistItem {
@@ -34,11 +43,13 @@ export interface ChecklistItem {
   price: number | null;
   createdAt: number;
   purchasedAt: number | null;
+  addedBy?: ActorSummary | null;
 }
 
 export interface Checklist {
   id: string;
   ownerId?: string;
+  createdBy?: ActorSummary | null;
   title: string;
   category?: string;
   initialPayment: number;

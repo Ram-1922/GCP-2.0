@@ -5,6 +5,7 @@ import { BlueGradientButton } from '@/components/ui/BlueGradientButton';
 import { GlassCard } from '@/components/ui/GlassCard';
 import { Icon3D } from '@/components/ui/Icon3D';
 import { FontFamily, Radii, Spacing } from '@/constants/theme';
+import { useResponsive } from '@/hooks/use-responsive';
 import { useTheme } from '@/hooks/use-theme';
 import { PRODUCT_CATEGORIES } from '@/types/checklist';
 
@@ -20,6 +21,7 @@ interface ChecklistFormProps {
 
 export function ChecklistForm({ onAdd }: ChecklistFormProps) {
   const theme = useTheme();
+  const { isCompact, cardPadding } = useResponsive();
   const [name, setName] = useState('');
   const [quantityText, setQuantityText] = useState('');
   const [weightText, setWeightText] = useState('');
@@ -58,7 +60,7 @@ export function ChecklistForm({ onAdd }: ChecklistFormProps) {
   };
 
   return (
-    <GlassCard style={styles.container}>
+    <GlassCard style={[styles.container, { padding: cardPadding }]}>
       <View style={styles.headerRow}>
         <Icon3D name="basket" size="sm" tone="terracotta" />
         <Text style={[styles.sectionTitle, { color: theme.text }]}>Add Product to Basket</Text>
@@ -121,69 +123,71 @@ export function ChecklistForm({ onAdd }: ChecklistFormProps) {
         </View>
       </View>
 
-      <View style={styles.bottomRow}>
-        <View style={styles.qtyFieldGroup}>
-          <Text style={[styles.label, { color: theme.textSecondary }]}>Quantity</Text>
-          <TextInput
-            ref={quantityInputRef}
-            value={quantityText}
-            onChangeText={(value) => {
-              setQuantityText(value);
-              if (error) setError(null);
-            }}
-            placeholder="1"
-            placeholderTextColor={theme.textSecondary}
-            keyboardType="decimal-pad"
-            returnKeyType="next"
-            onSubmitEditing={() => weightInputRef.current?.focus()}
-            style={[
-              styles.input,
-              {
-                backgroundColor: theme.inputBg,
-                color: theme.text,
-                borderColor: theme.border,
-              },
-            ]}
-            accessibilityLabel="Quantity"
-          />
-        </View>
+      <View style={[styles.bottomRow, isCompact && styles.bottomRowCompact]}>
+        <View style={[styles.qtyWeightRow, !isCompact && styles.qtyWeightRowWide]}>
+          <View style={styles.qtyFieldGroup}>
+            <Text style={[styles.label, { color: theme.textSecondary }]}>Quantity</Text>
+            <TextInput
+              ref={quantityInputRef}
+              value={quantityText}
+              onChangeText={(value) => {
+                setQuantityText(value);
+                if (error) setError(null);
+              }}
+              placeholder="1"
+              placeholderTextColor={theme.textSecondary}
+              keyboardType="decimal-pad"
+              returnKeyType="next"
+              onSubmitEditing={() => weightInputRef.current?.focus()}
+              style={[
+                styles.input,
+                {
+                  backgroundColor: theme.inputBg,
+                  color: theme.text,
+                  borderColor: theme.border,
+                },
+              ]}
+              accessibilityLabel="Quantity"
+            />
+          </View>
 
-        <View style={styles.weightFieldGroup}>
-          <Text style={[styles.label, { color: theme.textSecondary }]}>Weight (Optional)</Text>
-          <TextInput
-            ref={weightInputRef}
-            value={weightText}
-            onChangeText={(value) => {
-              setWeightText(value);
-              if (error) setError(null);
-            }}
-            placeholder="e.g. 500 g, 2 kg, 1 L"
-            placeholderTextColor={theme.textSecondary}
-            keyboardType="default"
-            autoCapitalize="none"
-            returnKeyType="done"
-            onSubmitEditing={handleSubmit}
-            style={[
-              styles.input,
-              {
-                backgroundColor: theme.inputBg,
-                color: theme.text,
-                borderColor: theme.border,
-              },
-            ]}
-            accessibilityLabel="Weight with unit, optional"
-          />
+          <View style={styles.weightFieldGroup}>
+            <Text style={[styles.label, { color: theme.textSecondary }]}>Weight (Optional)</Text>
+            <TextInput
+              ref={weightInputRef}
+              value={weightText}
+              onChangeText={(value) => {
+                setWeightText(value);
+                if (error) setError(null);
+              }}
+              placeholder="e.g. 500 g, 2 kg"
+              placeholderTextColor={theme.textSecondary}
+              keyboardType="default"
+              autoCapitalize="none"
+              returnKeyType="done"
+              onSubmitEditing={handleSubmit}
+              style={[
+                styles.input,
+                {
+                  backgroundColor: theme.inputBg,
+                  color: theme.text,
+                  borderColor: theme.border,
+                },
+              ]}
+              accessibilityLabel="Weight with unit, optional"
+            />
+          </View>
         </View>
 
         <BlueGradientButton
           onPress={handleSubmit}
           height={46}
           borderRadius={Radii.button}
-          style={styles.addButton}
+          style={[styles.addButton, isCompact && styles.addButtonCompact]}
           accessibilityRole="button"
           accessibilityLabel="Add product to checklist">
           <Icon3D name="plus" size="xs" tone="espresso" />
-          <Text style={[styles.addButtonText, { color: theme.primaryText }]}>Add</Text>
+          <Text style={[styles.addButtonText, { color: theme.primaryText }]}>Add Item</Text>
         </BlueGradientButton>
       </View>
 
@@ -200,8 +204,8 @@ const styles = StyleSheet.create({
   container: {
     borderRadius: Radii.card,
     borderWidth: 1,
-    padding: Spacing.three + 2,
-    gap: 12,
+    padding: Spacing.three + 4,
+    gap: 14,
   },
   headerRow: {
     flexDirection: 'row',
@@ -210,11 +214,11 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     fontFamily: FontFamily.bold,
-    fontSize: 16,
+    fontSize: 16.5,
     includeFontPadding: false,
   },
   fieldGroup: {
-    gap: 6,
+    gap: 7,
   },
   categoryRow: {
     flexDirection: 'row',
@@ -222,8 +226,8 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   categoryChip: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
+    paddingHorizontal: 13,
+    paddingVertical: 8,
     borderRadius: Radii.chip,
     borderWidth: 1,
     alignItems: 'center',
@@ -234,13 +238,22 @@ const styles = StyleSheet.create({
     fontSize: 13,
     includeFontPadding: false,
   },
+  qtyWeightRow: {
+    flexDirection: 'row',
+    gap: 10,
+    width: '100%',
+  },
+  qtyWeightRowWide: {
+    flex: 1,
+    width: undefined,
+  },
   qtyFieldGroup: {
-    flex: 0.85,
-    gap: 6,
+    flex: 0.8,
+    gap: 7,
   },
   weightFieldGroup: {
     flex: 1.4,
-    gap: 6,
+    gap: 7,
   },
   label: {
     fontFamily: FontFamily.semibold,
@@ -261,6 +274,11 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
     gap: 10,
   },
+  bottomRowCompact: {
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    gap: 12,
+  },
   addButton: {
     height: 46,
     paddingHorizontal: 14,
@@ -269,7 +287,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    minWidth: 90,
+    minWidth: 106,
+  },
+  addButtonCompact: {
+    width: '100%',
   },
   addButtonText: {
     fontFamily: FontFamily.bold,

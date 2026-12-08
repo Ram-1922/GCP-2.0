@@ -24,14 +24,16 @@ import { PurchasePriceModal } from '@/components/checklist/PurchasePriceModal';
 import { SearchAndSortBar } from '@/components/checklist/SearchAndSortBar';
 import { MenuButton } from '@/components/menu/MenuButton';
 import { WorkspaceBanner } from '@/components/menu/WorkspaceBanner';
+import { ActorBadge } from '@/components/ui/ActorBadge';
 import { BlueGradientButton } from '@/components/ui/BlueGradientButton';
 import { GlassCard } from '@/components/ui/GlassCard';
 import { Icon3D } from '@/components/ui/Icon3D';
 import { PaymentModeBadge } from '@/components/ui/PaymentModeBadge';
-import { BottomTabInset, FontFamily, IosShadow, MaxContentWidth, Radii, Spacing } from '@/constants/theme';
+import { BottomTabInset, FontFamily, IosShadow, Radii, Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
 import { useChecklistContext } from '@/context/ChecklistContext';
 import { useKeyboardInset } from '@/hooks/use-keyboard-inset';
+import { useResponsive } from '@/hooks/use-responsive';
 import { useTheme } from '@/hooks/use-theme';
 import { CategoryFilter, ChecklistItem, SortOption, StatusFilter } from '@/types/checklist';
 import {
@@ -49,6 +51,7 @@ export default function ChecklistScreen() {
   const theme = useTheme();
   const safeAreaInsets = useSafeAreaInsets();
   const keyboardHeight = useKeyboardInset();
+  const { isCompact, horizontalPadding, cardPadding, maxContentWidth } = useResponsive();
   const { activePermissions } = useAuth();
   const {
     checklists,
@@ -104,17 +107,6 @@ export default function ChecklistScreen() {
     return getChecklistStats(activeChecklist);
   }, [activeChecklist]);
 
-  const handleFinishPress = () => {
-    if (!activeChecklist) return;
-    const inBillGroups = getInBillCategorySummary(activeChecklist);
-    if (inBillGroups.length > 0) {
-      setShowFinishModal(true);
-      return;
-    }
-    completeChecklist(activeChecklist.id);
-    router.navigate('/history');
-  };
-
   const visibleItems = useMemo(() => {
     if (!activeChecklist) return [];
     return filterAndSortItems(
@@ -125,95 +117,6 @@ export default function ChecklistScreen() {
       categoryFilter
     );
   }, [activeChecklist, searchQuery, sortOption, statusFilter, categoryFilter]);
-
-  const topPadding =
-    Platform.OS === 'web' ? Spacing.six + Spacing.three : safeAreaInsets.top + Spacing.three;
-  const bottomPadding =
-    Platform.OS === 'android' && keyboardHeight > 0
-      ? Spacing.three
-      : safeAreaInsets.bottom + BottomTabInset + Spacing.four;
-
-  if (!isLoaded) {
-    return (
-      <View style={[styles.centeredScreen, { backgroundColor: theme.background }]}>
-        <AmbientBackground />
-        <ActivityIndicator size="small" color={theme.primary} />
-        <Text style={[styles.emptySubtitle, { color: theme.textSecondary }]}>
-          Loading checklist...
-        </Text>
-      </View>
-    );
-  }
-
-  if (!activeChecklist) {
-    return (
-      <View
-        style={[
-          styles.centeredScreen,
-          {
-            backgroundColor: theme.background,
-            paddingTop: topPadding,
-            paddingBottom: bottomPadding,
-            paddingHorizontal: Spacing.four,
-          },
-        ]}>
-        <AmbientBackground />
-        <View style={styles.emptyTopBar}>
-          <MenuButton />
-        </View>
-        <View style={styles.emptyBannerWrap}>
-          <WorkspaceBanner />
-        </View>
-        <View
-          style={[
-            styles.noListCard,
-            IosShadow,
-            {
-              backgroundColor: theme.card,
-              borderColor: theme.border,
-            },
-          ]}>
-          <Icon3D name="checklist" size="xl" tone="terracotta" />
-          <Text style={[styles.noListTitle, { color: theme.text }]}>No Active Checklist</Text>
-          <Text style={[styles.emptySubtitle, { color: theme.textSecondary }]}>
-            {canCreateOrFinish
-              ? 'Create a checklist with your starting budget on the Home tab, or start a quick grocery list here.'
-              : 'No active checklists are available in this workspace.'}
-          </Text>
-
-          <View style={styles.noListActions}>
-            <Pressable
-              onPress={() => router.navigate('/')}
-              style={({ pressed }) => [
-                styles.noListBtn,
-                { backgroundColor: theme.backgroundElement },
-                pressed && styles.pressed,
-              ]}>
-              <Text style={[styles.noListBtnText, { color: theme.text }]}>Go to Home</Text>
-            </Pressable>
-
-            {canCreateOrFinish ? (
-              <BlueGradientButton
-                onPress={() =>
-                  createChecklist({
-                    title: 'Daily Groceries',
-                    initialPayment: 0,
-                    paymentMethod: 'cash',
-                  })
-                }
-                height={44}
-                borderRadius={Radii.button}
-                style={styles.noListBtn}>
-                <Text style={[styles.noListBtnText, { color: theme.primaryText }]}>
-                  Quick Start List
-                </Text>
-              </BlueGradientButton>
-            ) : null}
-          </View>
-        </View>
-      </View>
-    );
-  }
 
   const activeChecklistId = activeChecklist?.id ?? '';
 
@@ -256,7 +159,109 @@ export default function ChecklistScreen() {
     [canPurchaseItems, canAddOrEditItems, handleIncrementQty]
   );
 
+  const handleFinishPress = () => {
+    if (!activeChecklist) return;
+    const inBillGroups = getInBillCategorySummary(activeChecklist);
+    if (inBillGroups.length > 0) {
+      setShowFinishModal(true);
+      return;
+    }
+    completeChecklist(activeChecklist.id);
+    router.navigate('/history');
+  };
+
+  const topPadding =
+    Platform.OS === 'web' ? Spacing.six + Spacing.three : safeAreaInsets.top + Spacing.three;
+  const bottomPadding =
+    Platform.OS === 'android' && keyboardHeight > 0
+      ? Spacing.three
+      : safeAreaInsets.bottom + BottomTabInset + Spacing.four;
+
+  if (!isLoaded) {
+    return (
+      <View style={[styles.centeredScreen, { backgroundColor: theme.background }]}>
+        <AmbientBackground />
+        <ActivityIndicator size="small" color={theme.primary} />
+        <Text style={[styles.emptySubtitle, { color: theme.textSecondary }]}>
+          Loading checklist...
+        </Text>
+      </View>
+    );
+  }
+
+  if (!activeChecklist) {
+    return (
+      <View
+        style={[
+          styles.centeredScreen,
+          {
+            backgroundColor: theme.background,
+            paddingTop: topPadding,
+            paddingBottom: bottomPadding,
+            paddingHorizontal: horizontalPadding,
+          },
+        ]}>
+        <AmbientBackground />
+        <View style={styles.emptyTopBar}>
+          <MenuButton />
+        </View>
+        <View style={styles.emptyBannerWrap}>
+          <WorkspaceBanner />
+        </View>
+        <View
+          style={[
+            styles.noListCard,
+            IosShadow,
+            {
+              backgroundColor: theme.card,
+              borderColor: theme.border,
+              padding: cardPadding + 4,
+            },
+          ]}>
+          <Icon3D name="checklist" size="xl" tone="terracotta" />
+          <Text style={[styles.noListTitle, { color: theme.text }]}>No Active Checklist</Text>
+          <Text style={[styles.emptySubtitle, { color: theme.textSecondary }]}>
+            {canCreateOrFinish
+              ? 'Create a checklist with your starting budget on the Home tab, or start a quick grocery list here.'
+              : 'No active checklists are available in this workspace.'}
+          </Text>
+
+          <View style={[styles.noListActions, isCompact && styles.noListActionsCompact]}>
+            <Pressable
+              onPress={() => router.navigate('/')}
+              style={({ pressed }) => [
+                styles.noListBtn,
+                { backgroundColor: theme.backgroundElement },
+                pressed && styles.pressed,
+              ]}>
+              <Text style={[styles.noListBtnText, { color: theme.text }]}>Go to Home</Text>
+            </Pressable>
+
+            {canCreateOrFinish ? (
+              <BlueGradientButton
+                onPress={() =>
+                  createChecklist({
+                    title: 'Daily Groceries',
+                    initialPayment: 0,
+                    paymentMethod: 'cash',
+                  })
+                }
+                height={44}
+                borderRadius={Radii.button}
+                style={styles.noListBtn}>
+                <Text style={[styles.noListBtnText, { color: theme.primaryText }]}>
+                  Quick Start List
+                </Text>
+              </BlueGradientButton>
+            ) : null}
+          </View>
+        </View>
+      </View>
+    );
+  }
+
   const isOverBudget = stats.remainingAmount < 0;
+  const payments = Array.isArray(activeChecklist.payments) ? activeChecklist.payments : [];
 
   const listHeader = (
     <View style={styles.headerContent}>
@@ -317,13 +322,17 @@ export default function ChecklistScreen() {
             backgroundColor: theme.card,
             borderColor: theme.border,
             borderLeftColor: theme.secondary,
+            padding: cardPadding,
           },
         ]}>
         <View style={styles.titleTextGroup}>
           <View style={styles.topPillsRow}>
             <PaymentModeBadge method={activeChecklist.paymentMethod} />
+            <ActorBadge actor={activeChecklist.createdBy} prefix="Created by" />
           </View>
-          <Text style={[styles.screenTitle, { color: theme.text }]} numberOfLines={2}>
+          <Text
+            style={[styles.screenTitle, isCompact && styles.screenTitleCompact, { color: theme.text }]}
+            numberOfLines={2}>
             {activeChecklist.title}
           </Text>
           <Text style={[styles.headerDescText, { color: theme.textSecondary }]}>
@@ -333,7 +342,7 @@ export default function ChecklistScreen() {
         </View>
 
         {canCreateOrFinish ? (
-          <View style={styles.headerButtonsRow}>
+          <View style={[styles.headerButtonsRow, isCompact && styles.headerButtonsRowCompact]}>
             <Pressable
               onPress={handleFinishPress}
               style={({ pressed }) => [
@@ -342,7 +351,9 @@ export default function ChecklistScreen() {
                 pressed && styles.pressed,
               ]}>
               <Icon3D name="check" size="xs" tone="sage" />
-              <Text style={[styles.finishButtonText, { color: theme.success }]}>Finish</Text>
+              <Text style={[styles.finishButtonText, { color: theme.success }]}>
+                Finish Checklist
+              </Text>
             </Pressable>
 
             <Pressable
@@ -354,7 +365,7 @@ export default function ChecklistScreen() {
               ]}>
               <Icon3D name="wallet" size="xs" tone="slate" />
               <Text style={[styles.addBudgetChipText, { color: theme.secondary }]}>
-                Add Payment
+                Payments ({payments.length}) +
               </Text>
             </Pressable>
           </View>
@@ -362,11 +373,12 @@ export default function ChecklistScreen() {
       </View>
 
       {/* Budget & Items Overview Card */}
-      <GlassCard style={styles.summaryCard}>
-        <View style={styles.summaryRow}>
+      <GlassCard style={[styles.summaryCard, { padding: cardPadding - 2 }]}>
+        <View style={[styles.summaryRow, isCompact && styles.summaryRowCompact]}>
           <View
             style={[
               styles.summaryCell,
+              isCompact && styles.summaryCellCompact,
               {
                 backgroundColor: theme.secondaryBg,
                 borderColor: theme.secondaryBorder,
@@ -379,7 +391,12 @@ export default function ChecklistScreen() {
             </Text>
           </View>
 
-          <View style={[styles.summaryCell, { backgroundColor: theme.inputBg }]}>
+          <View
+            style={[
+              styles.summaryCell,
+              isCompact && styles.summaryCellCompact,
+              { backgroundColor: theme.inputBg },
+            ]}>
             <Text style={[styles.summaryLabel, { color: theme.textSecondary }]}>
               Overall Budget
             </Text>
@@ -389,8 +406,13 @@ export default function ChecklistScreen() {
           </View>
         </View>
 
-        <View style={styles.summaryRow}>
-          <View style={[styles.summaryCell, { backgroundColor: theme.primaryBg }]}>
+        <View style={[styles.summaryRow, isCompact && styles.summaryRowCompact]}>
+          <View
+            style={[
+              styles.summaryCell,
+              isCompact && styles.summaryCellCompact,
+              { backgroundColor: theme.primaryBg },
+            ]}>
             <Text style={[styles.summaryLabel, { color: theme.primary }]}>Purchased Amount</Text>
             <Text style={[styles.summaryValue, { color: theme.primary }]}>
               {formatPrice(stats.totalSpent)}
@@ -400,6 +422,7 @@ export default function ChecklistScreen() {
           <View
             style={[
               styles.summaryCell,
+              isCompact && styles.summaryCellCompact,
               { backgroundColor: isOverBudget ? theme.dangerBg : theme.successBg },
             ]}>
             <Text
@@ -419,6 +442,46 @@ export default function ChecklistScreen() {
           </View>
         </View>
 
+        {payments.length > 0 ? (
+          <Pressable
+            onPress={() => setShowAddPaymentModal(true)}
+            style={({ pressed }) => [
+              styles.paymentsContributorsBox,
+              { borderTopColor: theme.border },
+              pressed && styles.pressed,
+            ]}>
+            <View style={styles.paymentsContribHeader}>
+              <Text style={[styles.paymentsContribTitle, { color: theme.textSecondary }]}>
+                PAYMENTS ADDED BY ({payments.length})
+              </Text>
+              <Text style={[styles.paymentsContribHint, { color: theme.primary }]}>
+                View all ›
+              </Text>
+            </View>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.paymentsContribRow}>
+              {payments.map((entry) => (
+                <View
+                  key={entry.id}
+                  style={[
+                    styles.paymentEntryChip,
+                    { backgroundColor: theme.inputBg, borderColor: theme.border },
+                  ]}>
+                  <ActorBadge
+                    actor={entry.addedBy ?? activeChecklist.createdBy}
+                    size="xs"
+                  />
+                  <Text style={[styles.paymentEntryAmt, { color: theme.primary }]}>
+                    +{formatPrice(entry.amount)}
+                  </Text>
+                </View>
+              ))}
+            </ScrollView>
+          </Pressable>
+        ) : null}
+
         {stats.totalKg > 0 ? (
           <View style={[styles.weightFooter, { borderTopColor: theme.border }]}>
             <Text style={[styles.weightFooterText, { color: theme.weight }]}>
@@ -434,13 +497,13 @@ export default function ChecklistScreen() {
         <View
           style={[
             styles.purchaseOnlyCard,
-            { backgroundColor: theme.card, borderColor: theme.border },
+            { backgroundColor: theme.card, borderColor: theme.border, padding: cardPadding },
           ]}>
           <Text style={[styles.purchaseOnlyTitle, { color: theme.text }]}>
             Purchase-Only Permission
           </Text>
           <Text style={[styles.purchaseOnlySub, { color: theme.textSecondary }]}>
-            You can tap Purchase on items to record prices, but adding or editing items is disabled
+            Tap any item card below to record purchase prices. Adding or editing items is disabled
             for your connection.
           </Text>
         </View>
@@ -514,6 +577,8 @@ export default function ChecklistScreen() {
           {
             paddingTop: topPadding,
             paddingBottom: bottomPadding,
+            paddingHorizontal: horizontalPadding,
+            maxWidth: maxContentWidth,
           },
         ]}
         ItemSeparatorComponent={ItemSeparator}
@@ -578,7 +643,7 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    gap: 10,
+    gap: 12,
   },
   emptyTopBar: {
     zIndex: 1,
@@ -599,14 +664,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     padding: Spacing.four,
     alignItems: 'center',
-    gap: 12,
-  },
-  noListIcon: {
-    width: 60,
-    height: 60,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
+    gap: 14,
   },
   noListTitle: {
     fontFamily: FontFamily.extrabold,
@@ -619,13 +677,16 @@ const styles = StyleSheet.create({
     width: '100%',
     marginTop: 4,
   },
+  noListActionsCompact: {
+    flexDirection: 'column',
+  },
   noListBtn: {
     flex: 1,
     height: 44,
     borderRadius: Radii.button,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 10,
+    paddingHorizontal: 12,
   },
   noListBtnText: {
     fontFamily: FontFamily.bold,
@@ -633,13 +694,11 @@ const styles = StyleSheet.create({
   },
   listContent: {
     width: '100%',
-    maxWidth: MaxContentWidth,
     alignSelf: 'center',
-    paddingHorizontal: Spacing.three,
   },
   headerContent: {
-    gap: Spacing.three,
-    marginBottom: Spacing.three,
+    gap: Spacing.three + 2,
+    marginBottom: Spacing.three + 2,
   },
   utilityTopRow: {
     flexDirection: 'row',
@@ -670,11 +729,11 @@ const styles = StyleSheet.create({
     paddingBottom: 2,
   },
   switcherPill: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
     borderRadius: Radii.chip,
     borderWidth: 1,
-    maxWidth: 180,
+    maxWidth: 200,
   },
   switcherText: {
     fontFamily: FontFamily.semibold,
@@ -684,44 +743,40 @@ const styles = StyleSheet.create({
     borderRadius: Radii.card,
     borderWidth: 1,
     borderLeftWidth: 3.5,
-    padding: 14,
-    gap: 12,
+    padding: 16,
+    gap: 14,
   },
   titleTextGroup: {
-    gap: 5,
+    gap: 8,
     alignItems: 'flex-start',
   },
   headerDescText: {
     fontFamily: FontFamily.medium,
-    fontSize: 12.5,
-    lineHeight: 18,
+    fontSize: 13,
+    lineHeight: 19,
   },
   topPillsRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 6,
-  },
-  categoryPill: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: Radii.badge,
-  },
-  categoryText: {
-    fontFamily: FontFamily.bold,
-    fontSize: 11,
-    textTransform: 'uppercase',
-    letterSpacing: 0.4,
-    includeFontPadding: false,
+    alignItems: 'center',
+    gap: 8,
   },
   screenTitle: {
     fontFamily: FontFamily.extrabold,
     fontSize: 24,
     letterSpacing: -0.4,
   },
+  screenTitleCompact: {
+    fontSize: 21,
+  },
   headerButtonsRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
+  },
+  headerButtonsRowCompact: {
+    flexDirection: 'column',
+    alignItems: 'stretch',
   },
   finishButton: {
     flex: 1,
@@ -729,14 +784,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 7,
-    paddingHorizontal: 12,
-    height: 38,
+    paddingHorizontal: 14,
+    height: 42,
     borderRadius: Radii.button,
     borderWidth: 1,
   },
   finishButtonText: {
     fontFamily: FontFamily.bold,
-    fontSize: 13,
+    fontSize: 13.5,
     lineHeight: 18,
     includeFontPadding: false,
     textAlignVertical: 'center',
@@ -747,32 +802,38 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 7,
-    paddingHorizontal: 12,
-    height: 38,
+    paddingHorizontal: 14,
+    height: 42,
     borderRadius: Radii.button,
     borderWidth: 1,
   },
   addBudgetChipText: {
     fontFamily: FontFamily.bold,
-    fontSize: 12,
+    fontSize: 13,
     includeFontPadding: false,
   },
   summaryCard: {
     borderRadius: Radii.card,
     borderWidth: 1,
-    padding: 12,
-    gap: 8,
+    padding: 14,
+    gap: 10,
   },
   summaryRow: {
     flexDirection: 'row',
-    gap: 8,
+    gap: 10,
+  },
+  summaryRowCompact: {
+    flexWrap: 'wrap',
   },
   summaryCell: {
     flex: 1,
     borderRadius: Radii.inner,
-    paddingVertical: 11,
-    paddingHorizontal: 13,
-    gap: 3,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    gap: 4,
+  },
+  summaryCellCompact: {
+    minWidth: '46%',
   },
   summaryLabel: {
     fontFamily: FontFamily.semibold,
@@ -784,20 +845,57 @@ const styles = StyleSheet.create({
     fontFamily: FontFamily.extrabold,
     fontSize: 16,
   },
+  paymentsContributorsBox: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingTop: 10,
+    gap: 8,
+  },
+  paymentsContribHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  paymentsContribTitle: {
+    fontFamily: FontFamily.bold,
+    fontSize: 10.5,
+    letterSpacing: 0.5,
+  },
+  paymentsContribHint: {
+    fontFamily: FontFamily.bold,
+    fontSize: 11.5,
+  },
+  paymentsContribRow: {
+    gap: 8,
+    paddingVertical: 2,
+  },
+  paymentEntryChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingRight: 10,
+    paddingLeft: 4,
+    paddingVertical: 4,
+    borderRadius: Radii.chip,
+    borderWidth: 1,
+  },
+  paymentEntryAmt: {
+    fontFamily: FontFamily.extrabold,
+    fontSize: 12.5,
+  },
   weightFooter: {
     borderTopWidth: StyleSheet.hairlineWidth,
-    paddingTop: 8,
+    paddingTop: 10,
     alignItems: 'center',
   },
   weightFooterText: {
     fontFamily: FontFamily.bold,
-    fontSize: 12,
+    fontSize: 12.5,
   },
   purchaseOnlyCard: {
     borderRadius: Radii.card,
     borderWidth: 1,
-    padding: 14,
-    gap: 4,
+    padding: 16,
+    gap: 6,
   },
   purchaseOnlyTitle: {
     fontFamily: FontFamily.bold,
@@ -805,19 +903,19 @@ const styles = StyleSheet.create({
   },
   purchaseOnlySub: {
     fontFamily: FontFamily.regular,
-    fontSize: 12,
-    lineHeight: 18,
+    fontSize: 13,
+    lineHeight: 19,
   },
   itemSeparator: {
-    height: 12,
+    height: 14,
   },
   emptyState: {
     borderRadius: Radii.card,
     borderWidth: 1,
-    paddingVertical: 36,
+    paddingVertical: 38,
     paddingHorizontal: Spacing.four,
     alignItems: 'center',
-    gap: 8,
+    gap: 10,
   },
   emptyTitle: {
     fontFamily: FontFamily.bold,

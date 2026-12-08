@@ -4,9 +4,101 @@ import mongoose from 'mongoose';
 import { requireAuth } from '../middleware/auth.js';
 import { ChecklistModel, serializeChecklist } from '../models/Checklist.js';
 import { Connection } from '../models/Connection.js';
+import { User } from '../models/User.js';
 
 const router = Router();
 router.use(requireAuth);
+
+function toActorSnapshot(user) {
+  if (!user) return null;
+  return {
+    id: String(user._id ?? user.id ?? ''),
+    userCode: user.userCode || '',
+    name: user.name || 'User',
+    shopName: user.shopName || '',
+  };
+}
+
+async function enrichChecklistsWithActors(docs) {
+  const serialized = docs.map(serializeChecklist).filter(Boolean);
+  if (serialized.length === 0) return serialized;
+
+  const idSet = new Set();
+  for (const list of serialized) {
+    if (list.ownerId && mongoose.isValidObjectId(list.ownerId)) {
+      idSet.add(String(list.ownerId));
+    }
+    if (list.createdBy?.id && mongoose.isValidObjectId(list.createdBy.id)) {
+      idSet.add(String(list.createdBy.id));
+    }
+    for (const p of list.payments || []) {
+      if (p?.addedBy?.id && mongoose.isValidObjectId(p.addedBy.id)) {
+        idSet.add(String(p.addedBy.id));
+      }
+    }
+    for (const item of list.items || []) {
+      if (item?.addedBy?.id && mongoose.isValidObjectId(item.addedBy.id)) {
+        idSet.add(String(item.addedBy.id));
+      }
+    }
+  }
+
+  const userMap = new Map();
+  if (idSet.size > 0) {
+    const users = await User.find({ _id: { $in: Array.from(idSet) } })
+      .select('userCode name shopName profilePhoto')
+      .lean();
+    for (const u of users) {
+      userMap.set(String(u._id), {
+        id: String(u._id),
+        userCode: u.userCode || '',
+        name: u.name || 'User',
+        shopName: u.shopName || '',
+        profilePhoto: u.profilePhoto ?? null,
+      });
+    }
+  }
+
+  const resolveActor = (stored, fallbackUserId = null) => {
+    const targetId = stored?.id ? String(stored.id) : fallbackUserId ? String(fallbackUserId) : '';
+    if (targetId && userMap.has(targetId)) {
+      return userMap.get(targetId);
+    }
+    if (stored && stored.name) {
+      return {
+        id: String(stored.id || ''),
+        userCode: stored.userCode || '',
+        name: stored.name,
+        shopName: stored.shopName || '',
+        profilePhoto: null,
+      };
+    }
+    return null;
+  };
+
+  return serialized.map((list) => {
+    const createdBy = resolveActor(list.createdBy, list.ownerId);
+    const payments = (list.payments || []).map((p) => ({
+      ...p,
+      addedBy: resolveActor(p.addedBy) ?? createdBy,
+    }));
+    const items = (list.items || []).map((item) => ({
+      ...item,
+      addedBy: resolveActor(item.addedBy),
+    }));
+    return {
+      ...list,
+      createdBy,
+      payments,
+      items,
+    };
+  });
+}
+
+async function enrichChecklistWithActors(doc) {
+  const [enriched] = await enrichChecklistsWithActors([doc]);
+  return enriched ?? null;
+}
 
 async function resolveWorkspaceAccess(reqUser, requestedOwnerId) {
   const selfId = String(reqUser._id);
@@ -83,7 +175,7 @@ router.get('/', async (req, res) => {
     }
 
     const docs = await ChecklistModel.find(query).sort({ createdAt: -1 }).lean();
-    const lists = docs.map(serializeChecklist);
+    const lists = await enrichChecklistsWithActors(docs);
 
     return res.json({
       checklists: lists,
@@ -118,18 +210,30 @@ router.post('/bulk-sync', async (req, res) => {
         if (existingSet.has(clientId) || seenBatchIds.has(clientId)) continue;
         seenBatchIds.add(clientId);
 
+        const actor = toActorSnapshot(req.user);
         toInsert.push({
           ownerId: req.user._id,
+          createdBy: raw.createdBy?.id ? raw.createdBy : actor,
           clientId,
           title: String(raw.title),
           initialPayment: Number(raw.initialPayment || 0),
           budget: Number(raw.budget || raw.initialPayment || 0),
           paymentMethod: raw.paymentMethod === 'gpay' ? 'gpay' : 'cash',
-          payments: Array.isArray(raw.payments) ? raw.payments : [],
+          payments: Array.isArray(raw.payments)
+            ? raw.payments.map((p) => ({
+                ...p,
+                addedBy: p?.addedBy?.id ? p.addedBy : actor,
+              }))
+            : [],
           createdAt: Number(raw.createdAt || Date.now()),
           completedAt: typeof raw.completedAt === 'number' ? raw.completedAt : null,
           isCompleted: Boolean(raw.isCompleted),
-          items: Array.isArray(raw.items) ? raw.items : [],
+          items: Array.isArray(raw.items)
+            ? raw.items.map((item) => ({
+                ...item,
+                addedBy: item?.addedBy?.id ? item.addedBy : actor,
+              }))
+            : [],
           categoryInBillTotals:
             raw.categoryInBillTotals && typeof raw.categoryInBillTotals === 'object'
               ? raw.categoryInBillTotals
@@ -148,7 +252,7 @@ router.post('/bulk-sync', async (req, res) => {
     const docs = await ChecklistModel.find({ ownerId: req.user._id })
       .sort({ createdAt: -1 })
       .lean();
-    return res.json({ checklists: docs.map(serializeChecklist) });
+    return res.json({ checklists: await enrichChecklistsWithActors(docs) });
   } catch (err) {
     console.error('bulk-sync error:', err);
     return res.status(500).json({ error: 'Failed to sync checklists.' });
@@ -167,19 +271,30 @@ router.post('/', async (req, res) => {
       });
     }
 
+    const actor = toActorSnapshot(req.user);
     const clientId = String(req.body.id || `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
+    const rawPayments = Array.isArray(req.body.payments) ? req.body.payments : [];
+    const rawItems = Array.isArray(req.body.items) ? req.body.items : [];
+
     const doc = await ChecklistModel.create({
       ownerId: access.ownerId,
+      createdBy: actor,
       clientId,
       title: String(req.body.title || 'Store Checklist').trim(),
       initialPayment: Number(req.body.initialPayment || 0),
       budget: Number(req.body.budget ?? req.body.initialPayment ?? 0),
       paymentMethod: req.body.paymentMethod === 'gpay' ? 'gpay' : 'cash',
-      payments: Array.isArray(req.body.payments) ? req.body.payments : [],
+      payments: rawPayments.map((p) => ({
+        ...p,
+        addedBy: actor,
+      })),
       createdAt: Number(req.body.createdAt || Date.now()),
       completedAt: null,
       isCompleted: false,
-      items: Array.isArray(req.body.items) ? req.body.items : [],
+      items: rawItems.map((item) => ({
+        ...item,
+        addedBy: actor,
+      })),
     });
 
     if (!access.isOwner && access.checklistAccessMode === 'specific') {
@@ -189,7 +304,7 @@ router.post('/', async (req, res) => {
       );
     }
 
-    return res.status(201).json({ checklist: doc.toClientJSON() });
+    return res.status(201).json({ checklist: await enrichChecklistWithActors(doc) });
   } catch (err) {
     console.error('create checklist error:', err);
     return res.status(500).json({ error: 'Failed to create checklist.' });
@@ -248,7 +363,7 @@ router.patch('/:id', async (req, res) => {
     }
 
     await doc.save();
-    return res.json({ checklist: doc.toClientJSON() });
+    return res.json({ checklist: await enrichChecklistWithActors(doc) });
   } catch (err) {
     console.error('update checklist error:', err);
     return res.status(500).json({ error: 'Failed to update checklist.' });
@@ -303,13 +418,14 @@ router.post('/:id/payments', async (req, res) => {
       paymentMethod: req.body.paymentMethod === 'gpay' ? 'gpay' : 'cash',
       timestamp: Number(req.body.timestamp || Date.now()),
       note: req.body.note ? String(req.body.note) : 'Added Budget',
+      addedBy: toActorSnapshot(req.user),
     };
 
     doc.payments.push(entry);
     doc.budget = Math.round((doc.budget + entry.amount) * 100) / 100;
     await doc.save();
 
-    return res.json({ checklist: doc.toClientJSON() });
+    return res.json({ checklist: await enrichChecklistWithActors(doc) });
   } catch (err) {
     console.error('add payment error:', err);
     return res.status(500).json({ error: 'Failed to add payment.' });
@@ -347,6 +463,7 @@ router.post('/:id/items', async (req, res) => {
       price: null,
       createdAt: Number(req.body.createdAt || Date.now()),
       purchasedAt: null,
+      addedBy: toActorSnapshot(req.user),
     };
 
     if (!newItem.name) {
@@ -355,7 +472,7 @@ router.post('/:id/items', async (req, res) => {
 
     doc.items.unshift(newItem);
     await doc.save();
-    return res.status(201).json({ checklist: doc.toClientJSON() });
+    return res.status(201).json({ checklist: await enrichChecklistWithActors(doc) });
   } catch (err) {
     console.error('add item error:', err);
     return res.status(500).json({ error: 'Failed to add item.' });
@@ -448,7 +565,7 @@ router.patch('/:id/items/:itemId', async (req, res) => {
     }
 
     await doc.save();
-    return res.json({ checklist: doc.toClientJSON() });
+    return res.json({ checklist: await enrichChecklistWithActors(doc) });
   } catch (err) {
     console.error('update item error:', err);
     return res.status(500).json({ error: 'Failed to update item.' });
@@ -477,7 +594,7 @@ router.delete('/:id/items/:itemId', async (req, res) => {
 
     doc.items = doc.items.filter((i) => i.id !== req.params.itemId);
     await doc.save();
-    return res.json({ checklist: doc.toClientJSON() });
+    return res.json({ checklist: await enrichChecklistWithActors(doc) });
   } catch (err) {
     console.error('delete item error:', err);
     return res.status(500).json({ error: 'Failed to delete item.' });

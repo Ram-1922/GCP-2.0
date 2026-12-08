@@ -5,10 +5,12 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 const CHEVRON_LEFT_ICON = require('@/assets/images/icons/chevronLeft.png');
 const CHEVRON_RIGHT_ICON = require('@/assets/images/icons/chevronRight.png');
 
+import { ActorBadge } from '@/components/ui/ActorBadge';
 import { AnimatedCardPressable } from '@/components/ui/AnimatedCardPressable';
 import { Icon3D } from '@/components/ui/Icon3D';
 import { PaymentModeBadge } from '@/components/ui/PaymentModeBadge';
 import { FontFamily, IosShadow, Radii, Spacing } from '@/constants/theme';
+import { useResponsive } from '@/hooks/use-responsive';
 import { useTheme } from '@/hooks/use-theme';
 import { Checklist } from '@/types/checklist';
 import {
@@ -38,6 +40,7 @@ export const NotionCalendarView = memo(function NotionCalendarView({
   onSelectChecklist,
 }: NotionCalendarViewProps) {
   const theme = useTheme();
+  const { isCompact, isTablet, cardPadding } = useResponsive();
   const today = useMemo(() => new Date(), []);
   const todayKey = toLocalDateKey(today.getTime());
 
@@ -153,6 +156,8 @@ export const NotionCalendarView = memo(function NotionCalendarView({
     });
   }, [selectedDateKey]);
 
+  const dayMinHeight = isCompact ? 54 : isTablet ? 74 : 64;
+
   return (
     <View style={styles.container}>
       <View
@@ -164,8 +169,10 @@ export const NotionCalendarView = memo(function NotionCalendarView({
             borderColor: theme.border,
           },
         ]}>
-        <View style={styles.toolbar}>
-          <Text style={[styles.monthTitle, { color: theme.text }]}>{monthLabel}</Text>
+        <View style={[styles.toolbar, isCompact && styles.toolbarCompact]}>
+          <Text style={[styles.monthTitle, isCompact && styles.monthTitleCompact, { color: theme.text }]}>
+            {monthLabel}
+          </Text>
 
           <View style={styles.navControls}>
             <Pressable
@@ -252,6 +259,7 @@ export const NotionCalendarView = memo(function NotionCalendarView({
                     onPress={() => setSelectedDateKey(cell.dateKey)}
                     style={[
                       styles.dayCell,
+                      { minHeight: dayMinHeight },
                       colIdx < 6 && {
                         borderRightWidth: StyleSheet.hairlineWidth,
                         borderRightColor: theme.border,
@@ -321,6 +329,7 @@ export const NotionCalendarView = memo(function NotionCalendarView({
           {
             backgroundColor: theme.card,
             borderColor: theme.border,
+            padding: cardPadding,
           },
         ]}>
         <View style={styles.agendaHeader}>
@@ -351,6 +360,7 @@ export const NotionCalendarView = memo(function NotionCalendarView({
           <View style={styles.agendaList}>
             {selectedDayLists.map((list) => {
               const stats = getChecklistStats(list);
+              const isOverBudget = stats.remainingAmount < 0;
               return (
                 <AnimatedCardPressable
                   key={list.id}
@@ -385,15 +395,30 @@ export const NotionCalendarView = memo(function NotionCalendarView({
                     <Text style={[styles.agendaItemTitle, { color: theme.text }]} numberOfLines={1}>
                       {list.title}
                     </Text>
+                    <ActorBadge actor={list.createdBy} prefix="Created by" />
                     <Text style={[styles.agendaItemMeta, { color: theme.textSecondary }]}>
                       {formatDateTime(list.completedAt ?? list.createdAt)} • {stats.purchasedCount}/
                       {stats.totalItems} items
                     </Text>
-                    <Text style={[styles.agendaItemMeta, { color: theme.textSecondary }]}>
-                      Budget {formatPrice(stats.overallBudget)} • Spent{' '}
-                      {formatPrice(stats.totalSpent)} • Remaining{' '}
-                      {formatPrice(stats.remainingAmount)}
-                    </Text>
+                    <View style={styles.agendaFinanceRow}>
+                      <Text style={[styles.agendaItemMeta, { color: theme.textSecondary }]}>
+                        Budget {formatPrice(stats.overallBudget)} • Spent{' '}
+                        {formatPrice(stats.totalSpent)}
+                      </Text>
+                      <View
+                        style={[
+                          styles.remainingPill,
+                          { backgroundColor: isOverBudget ? theme.dangerBg : theme.successBg },
+                        ]}>
+                        <Text
+                          style={[
+                            styles.remainingPillText,
+                            { color: isOverBudget ? theme.danger : theme.success },
+                          ]}>
+                          Remaining: {formatPrice(stats.remainingAmount)}
+                        </Text>
+                      </View>
+                    </View>
                   </View>
 
                   <Icon3D name="chevronRight" size="xs" tone="terracotta" />
@@ -409,7 +434,7 @@ export const NotionCalendarView = memo(function NotionCalendarView({
 
 const styles = StyleSheet.create({
   container: {
-    gap: Spacing.three,
+    gap: Spacing.three + 2,
   },
   calendarCard: {
     borderRadius: Radii.card,
@@ -421,12 +446,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 14,
-    paddingVertical: 12,
+    paddingVertical: 13,
     gap: 8,
+  },
+  toolbarCompact: {
+    flexWrap: 'wrap',
   },
   monthTitle: {
     fontFamily: FontFamily.extrabold,
     fontSize: 17,
+  },
+  monthTitleCompact: {
+    fontSize: 15.5,
   },
   navControls: {
     flexDirection: 'row',
@@ -434,8 +465,8 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   todayBtn: {
-    height: 30,
-    paddingHorizontal: 10,
+    height: 32,
+    paddingHorizontal: 11,
     borderRadius: Radii.chip,
     borderWidth: 1,
     alignItems: 'center',
@@ -446,8 +477,8 @@ const styles = StyleSheet.create({
     fontSize: 12,
   },
   arrowBtn: {
-    width: 30,
-    height: 30,
+    width: 32,
+    height: 32,
     borderRadius: Radii.chip,
     borderWidth: 1,
     alignItems: 'center',
@@ -460,7 +491,7 @@ const styles = StyleSheet.create({
   },
   weekdayCell: {
     flex: 1,
-    paddingVertical: 6,
+    paddingVertical: 7,
     alignItems: 'center',
   },
   weekdayText: {
@@ -515,8 +546,8 @@ const styles = StyleSheet.create({
   dayAgendaCard: {
     borderRadius: Radii.card,
     borderWidth: StyleSheet.hairlineWidth,
-    padding: Spacing.three + 2,
-    gap: 12,
+    padding: Spacing.three + 4,
+    gap: 14,
   },
   agendaHeader: {
     flexDirection: 'row',
@@ -526,11 +557,11 @@ const styles = StyleSheet.create({
   },
   agendaHeaderTextCol: {
     flex: 1,
-    gap: 2,
+    gap: 3,
   },
   agendaTitle: {
     fontFamily: FontFamily.extrabold,
-    fontSize: 16,
+    fontSize: 16.5,
   },
   agendaSubtitle: {
     fontFamily: FontFamily.regular,
@@ -548,7 +579,7 @@ const styles = StyleSheet.create({
   emptyDayBox: {
     borderRadius: Radii.inner,
     borderWidth: 1,
-    padding: 16,
+    padding: 18,
     alignItems: 'center',
   },
   emptyDayText: {
@@ -556,12 +587,12 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
   agendaList: {
-    gap: 8,
+    gap: 10,
   },
   agendaItem: {
     borderRadius: Radii.inner,
     borderWidth: 1,
-    padding: 12,
+    padding: 14,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -569,7 +600,7 @@ const styles = StyleSheet.create({
   },
   agendaItemLeft: {
     flex: 1,
-    gap: 4,
+    gap: 6,
   },
   agendaBadges: {
     flexDirection: 'row',
@@ -587,15 +618,26 @@ const styles = StyleSheet.create({
   },
   agendaItemTitle: {
     fontFamily: FontFamily.bold,
-    fontSize: 15,
+    fontSize: 15.5,
   },
   agendaItemMeta: {
     fontFamily: FontFamily.medium,
     fontSize: 12,
   },
-  agendaItemRight: {
+  agendaFinanceRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
-    justifyContent: 'center',
+    gap: 8,
+  },
+  remainingPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: Radii.badge,
+  },
+  remainingPillText: {
+    fontFamily: FontFamily.extrabold,
+    fontSize: 11.5,
   },
   pressed: {
     opacity: 0.78,

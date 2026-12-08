@@ -24,11 +24,13 @@ import {
   fetchWorkspaceChecklists,
 } from '@/services/api';
 import {
+  ActorSummary,
   Checklist,
   ChecklistItem,
   PRODUCT_CATEGORIES,
   PaymentEntry,
   PaymentMethod,
+  UserProfile,
 } from '@/types/checklist';
 import { roundCurrency, roundNumber } from '@/utils/checklist-helpers';
 
@@ -109,6 +111,28 @@ function generateId(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 }
 
+function normalizeActor(raw: Partial<ActorSummary> | null | undefined): ActorSummary | null {
+  if (!raw || typeof raw !== 'object' || !raw.name) return null;
+  return {
+    id: String(raw.id ?? ''),
+    userCode: typeof raw.userCode === 'string' ? raw.userCode : '',
+    name: String(raw.name),
+    shopName: typeof raw.shopName === 'string' ? raw.shopName : '',
+    profilePhoto: typeof raw.profilePhoto === 'string' ? raw.profilePhoto : null,
+  };
+}
+
+function actorFromUser(user: UserProfile | null | undefined): ActorSummary | null {
+  if (!user) return null;
+  return {
+    id: user.id,
+    userCode: user.userCode,
+    name: user.name,
+    shopName: user.shopName,
+    profilePhoto: user.profilePhoto ?? null,
+  };
+}
+
 function normalizeChecklist(raw: Partial<Checklist> | null | undefined): Checklist {
   const safeRaw: Partial<Checklist> = raw && typeof raw === 'object' ? raw : {};
   const initialPayment =
@@ -153,6 +177,7 @@ function normalizeChecklist(raw: Partial<Checklist> | null | undefined): Checkli
                 : null,
           createdAt: Number(item.createdAt ?? Date.now()),
           purchasedAt: typeof item.purchasedAt === 'number' ? item.purchasedAt : null,
+          addedBy: normalizeActor(item.addedBy),
         }))
     : [];
 
@@ -182,6 +207,7 @@ function normalizeChecklist(raw: Partial<Checklist> | null | undefined): Checkli
               ? p.timestamp
               : createdAt,
           note: typeof p.note === 'string' ? p.note : 'Payment',
+          addedBy: normalizeActor(p.addedBy),
         }))
     : budget > 0
       ? [
@@ -191,6 +217,7 @@ function normalizeChecklist(raw: Partial<Checklist> | null | undefined): Checkli
             paymentMethod,
             timestamp: createdAt,
             note: 'Initial Payment',
+            addedBy: normalizeActor(safeRaw.createdBy),
           },
         ]
       : [];
@@ -198,6 +225,7 @@ function normalizeChecklist(raw: Partial<Checklist> | null | undefined): Checkli
   return {
     id: String(safeRaw.id ?? generateId()),
     ownerId: typeof safeRaw.ownerId === 'string' ? safeRaw.ownerId : undefined,
+    createdBy: normalizeActor(safeRaw.createdBy),
     title: String(safeRaw.title ?? 'Store Checklist'),
     category:
       typeof safeRaw.category === 'string' && safeRaw.category.trim().length > 0
@@ -414,6 +442,7 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
       const method: PaymentMethod = input.paymentMethod === 'gpay' ? 'gpay' : 'cash';
       const now = Date.now();
       const newId = generateId();
+      const actor = actorFromUser(user);
       const initialPayments: PaymentEntry[] =
         initialPayment > 0
           ? [
@@ -423,6 +452,7 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
                 paymentMethod: method,
                 timestamp: now,
                 note: 'Initial Payment',
+                addedBy: actor,
               },
             ]
           : [];
@@ -430,6 +460,7 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
       const newChecklist: Checklist = {
         id: newId,
         ownerId: activeWorkspaceOwnerId ?? user?.id,
+        createdBy: actor,
         title: trimmedTitle,
         initialPayment,
         budget: initialPayment,
@@ -465,7 +496,7 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
 
       return newId;
     },
-    [activePermissions, activeWorkspaceOwnerId, user?.id, showPermissionOrSyncError]
+    [activePermissions, activeWorkspaceOwnerId, user, showPermissionOrSyncError]
   );
 
   const updateChecklistDetails = useCallback(
@@ -529,6 +560,7 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
             paymentMethod: method,
             timestamp: now,
             note,
+            addedBy: actorFromUser(user),
           };
 
           return {
@@ -556,7 +588,7 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
           refreshChecklists();
         });
     },
-    [activeWorkspaceOwnerId, refreshChecklists, showPermissionOrSyncError]
+    [activeWorkspaceOwnerId, user, refreshChecklists, showPermissionOrSyncError]
   );
 
   const selectChecklist = useCallback((id: string) => {
@@ -702,6 +734,7 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
         price: null,
         createdAt,
         purchasedAt: null,
+        addedBy: actorFromUser(user),
       };
 
       setChecklists((prev) =>
@@ -729,7 +762,7 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
           refreshChecklists();
         });
     },
-    [activePermissions, activeWorkspaceOwnerId, refreshChecklists, showPermissionOrSyncError]
+    [activePermissions, activeWorkspaceOwnerId, user, refreshChecklists, showPermissionOrSyncError]
   );
 
   const updateItem = useCallback(

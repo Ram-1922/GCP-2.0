@@ -1,14 +1,15 @@
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { ActorBadge } from '@/components/ui/ActorBadge';
 import { Icon3D } from '@/components/ui/Icon3D';
 import { PaymentModeBadge } from '@/components/ui/PaymentModeBadge';
 import { FontFamily, Radii, Spacing } from '@/constants/theme';
+import { useResponsive } from '@/hooks/use-responsive';
 import { useTheme } from '@/hooks/use-theme';
 import { Checklist, PaymentEntry } from '@/types/checklist';
 import {
   formatDateTime,
   formatItemWeight,
-  formatPaymentMethod,
   formatPrice,
   formatQuantity,
   formatWeightKg,
@@ -23,6 +24,7 @@ interface ChecklistDetailModalProps {
 
 export function ChecklistDetailModal({ checklist, onClose }: ChecklistDetailModalProps) {
   const theme = useTheme();
+  const { isTablet, cardPadding } = useResponsive();
 
   if (!checklist) return null;
 
@@ -41,6 +43,7 @@ export function ChecklistDetailModal({ checklist, onClose }: ChecklistDetailModa
               paymentMethod: checklist.paymentMethod,
               timestamp: checklist.createdAt,
               note: 'Initial Payment',
+              addedBy: checklist.createdBy,
             },
           ]
         : [];
@@ -60,9 +63,11 @@ export function ChecklistDetailModal({ checklist, onClose }: ChecklistDetailModa
           onPress={(e) => e.stopPropagation()}
           style={[
             styles.sheet,
+            isTablet && styles.sheetTablet,
             {
               backgroundColor: theme.cardSolid,
               borderColor: theme.border,
+              padding: cardPadding + 2,
             },
           ]}>
           <View style={styles.topHeader}>
@@ -87,6 +92,7 @@ export function ChecklistDetailModal({ checklist, onClose }: ChecklistDetailModa
               </View>
 
               <Text style={[styles.title, { color: theme.text }]}>{checklist.title}</Text>
+              <ActorBadge actor={checklist.createdBy} prefix="Created by" showShop />
               <Text style={[styles.dateText, { color: theme.textSecondary }]}>
                 {checklist.isCompleted ? 'Completed' : 'Created'} {formatDateTime(displayDate)}
                 {stats.totalKg > 0 ? ` • ${formatWeightKg(stats.totalKg)}` : ''}
@@ -95,6 +101,7 @@ export function ChecklistDetailModal({ checklist, onClose }: ChecklistDetailModa
 
             <Pressable
               onPress={onClose}
+              hitSlop={8}
               accessibilityLabel="Close checklist details">
               <Icon3D name="close" size="sm" tone="stone" />
             </Pressable>
@@ -113,7 +120,7 @@ export function ChecklistDetailModal({ checklist, onClose }: ChecklistDetailModa
                   borderColor: theme.border,
                 },
               ]}>
-              <View style={styles.metricCell}>
+              <View style={[styles.metricCell, isTablet && styles.metricCellTablet]}>
                 <Text style={[styles.metricLabel, { color: theme.textSecondary }]}>
                   No. of Items
                 </Text>
@@ -121,7 +128,7 @@ export function ChecklistDetailModal({ checklist, onClose }: ChecklistDetailModa
                   {stats.purchasedCount}/{stats.totalItems}
                 </Text>
               </View>
-              <View style={styles.metricCell}>
+              <View style={[styles.metricCell, isTablet && styles.metricCellTablet]}>
                 <Text style={[styles.metricLabel, { color: theme.textSecondary }]}>
                   Overall Budget
                 </Text>
@@ -129,13 +136,13 @@ export function ChecklistDetailModal({ checklist, onClose }: ChecklistDetailModa
                   {formatPrice(stats.overallBudget)}
                 </Text>
               </View>
-              <View style={styles.metricCell}>
+              <View style={[styles.metricCell, isTablet && styles.metricCellTablet]}>
                 <Text style={[styles.metricLabel, { color: theme.textSecondary }]}>Purchased</Text>
                 <Text style={[styles.metricValue, { color: theme.primary }]}>
                   {formatPrice(stats.totalSpent)}
                 </Text>
               </View>
-              <View style={styles.metricCell}>
+              <View style={[styles.metricCell, isTablet && styles.metricCellTablet]}>
                 <Text style={[styles.metricLabel, { color: theme.textSecondary }]}>Remaining</Text>
                 <Text
                   style={[
@@ -169,67 +176,68 @@ export function ChecklistDetailModal({ checklist, onClose }: ChecklistDetailModa
                   {checklist.items.map((item) => {
                     const weightLabel = formatItemWeight(item);
                     return (
-                    <View
-                      key={item.id}
-                      style={[
-                        styles.itemRow,
-                        {
-                          backgroundColor: theme.inputBg,
-                          borderColor: theme.border,
-                        },
-                      ]}>
-                      <View style={styles.itemLeft}>
-                        <View style={styles.itemTopLine}>
-                          <Text style={[styles.itemName, { color: theme.text }]}>
-                            {item.isPurchased ? '✓ ' : '• '}
-                            {item.name}
-                          </Text>
-                          {item.category ? (
-                            <View style={[styles.itemCatPill, { backgroundColor: theme.secondaryBg }]}>
-                              <Text style={[styles.itemCatPillText, { color: theme.secondary }]}>
-                                {item.category}
-                              </Text>
-                            </View>
-                          ) : null}
-                        </View>
-                        <Text style={[styles.itemMeta, { color: theme.textSecondary }]}>
-                          Qty: {formatQuantity(item.quantity)}
-                          {weightLabel ? ` • ${weightLabel}` : ''}
-                        </Text>
-                      </View>
-
                       <View
+                        key={item.id}
                         style={[
-                          styles.itemPriceBadge,
+                          styles.itemRow,
                           {
-                            backgroundColor: !item.isPurchased
-                              ? theme.warningBg
-                              : item.inBill
-                                ? theme.secondaryBg
-                                : theme.successBg,
+                            backgroundColor: theme.inputBg,
+                            borderColor: theme.border,
                           },
                         ]}>
-                        <Text
+                        <View style={styles.itemLeft}>
+                          <View style={styles.itemTopLine}>
+                            <Text style={[styles.itemName, { color: theme.text }]}>
+                              {item.isPurchased ? '✓ ' : '• '}
+                              {item.name}
+                            </Text>
+                            {item.category ? (
+                              <View style={[styles.itemCatPill, { backgroundColor: theme.secondaryBg }]}>
+                                <Text style={[styles.itemCatPillText, { color: theme.secondary }]}>
+                                  {item.category}
+                                </Text>
+                              </View>
+                            ) : null}
+                          </View>
+                          <Text style={[styles.itemMeta, { color: theme.textSecondary }]}>
+                            Qty: {formatQuantity(item.quantity)}
+                            {weightLabel ? ` • ${weightLabel}` : ''}
+                          </Text>
+                          <ActorBadge actor={item.addedBy} prefix="Added by" />
+                        </View>
+
+                        <View
                           style={[
-                            styles.itemPriceText,
+                            styles.itemPriceBadge,
                             {
-                              color: !item.isPurchased
-                                ? theme.warning
+                              backgroundColor: !item.isPurchased
+                                ? theme.warningBg
                                 : item.inBill
-                                  ? theme.secondary
-                                  : theme.success,
+                                  ? theme.secondaryBg
+                                  : theme.successBg,
                             },
                           ]}>
-                          {!item.isPurchased
-                            ? 'Pending'
-                            : item.inBill
-                              ? 'In Bill'
-                              : item.price !== null
-                                ? formatPrice(item.price)
-                                : '0.00'}
-                        </Text>
+                          <Text
+                            style={[
+                              styles.itemPriceText,
+                              {
+                                color: !item.isPurchased
+                                  ? theme.warning
+                                  : item.inBill
+                                    ? theme.secondary
+                                    : theme.success,
+                              },
+                            ]}>
+                            {!item.isPurchased
+                              ? 'Pending'
+                              : item.inBill
+                                ? 'In Bill'
+                                : item.price !== null
+                                  ? formatPrice(item.price)
+                                  : '0.00'}
+                          </Text>
+                        </View>
                       </View>
-                    </View>
                     );
                   })}
                 </View>
@@ -306,6 +314,10 @@ export function ChecklistDetailModal({ checklist, onClose }: ChecklistDetailModa
                           </Text>
                           <PaymentModeBadge method={entry.paymentMethod} compact />
                         </View>
+                        <ActorBadge
+                          actor={entry.addedBy ?? checklist.createdBy}
+                          prefix="Added by"
+                        />
                         <Text style={[styles.paymentTime, { color: theme.textSecondary }]}>
                           {formatDateTime(entry.timestamp)}
                         </Text>
@@ -347,24 +359,29 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: 'rgba(0, 0, 0, 0.45)',
     justifyContent: 'flex-end',
+    alignItems: 'center',
   },
   sheet: {
-    borderTopLeftRadius: 16,
-    borderTopRightRadius: 16,
+    width: '100%',
+    borderTopLeftRadius: 18,
+    borderTopRightRadius: 18,
     borderWidth: 1,
     padding: Spacing.three + 4,
-    maxHeight: '88%',
-    gap: 12,
+    maxHeight: '90%',
+    gap: 14,
+  },
+  sheetTablet: {
+    maxWidth: 720,
   },
   topHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
-    gap: 10,
+    gap: 12,
   },
   titleCol: {
     flex: 1,
-    gap: 5,
+    gap: 7,
   },
   badgesRow: {
     flexDirection: 'row',
@@ -388,31 +405,27 @@ const styles = StyleSheet.create({
     fontFamily: FontFamily.regular,
     fontSize: 12,
   },
-  closeBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   bodyScroll: {
     flexGrow: 0,
   },
   bodyContent: {
-    gap: 16,
-    paddingBottom: 12,
+    gap: 18,
+    paddingBottom: 14,
   },
   metricsGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     borderRadius: Radii.inner,
     borderWidth: 1,
-    padding: 10,
-    gap: 8,
+    padding: 14,
+    gap: 12,
   },
   metricCell: {
     width: '47%',
-    gap: 2,
+    gap: 3,
+  },
+  metricCellTablet: {
+    width: '23%',
   },
   metricLabel: {
     fontFamily: FontFamily.semibold,
@@ -421,10 +434,10 @@ const styles = StyleSheet.create({
   },
   metricValue: {
     fontFamily: FontFamily.extrabold,
-    fontSize: 15,
+    fontSize: 16,
   },
   sectionBlock: {
-    gap: 8,
+    gap: 10,
   },
   sectionHeaderRow: {
     flexDirection: 'row',
@@ -433,19 +446,19 @@ const styles = StyleSheet.create({
   },
   sectionHeading: {
     fontFamily: FontFamily.bold,
-    fontSize: 15,
+    fontSize: 15.5,
   },
   sectionSubTotal: {
     fontFamily: FontFamily.extrabold,
-    fontSize: 13,
+    fontSize: 13.5,
   },
   sectionList: {
-    gap: 8,
+    gap: 10,
   },
   emptyBox: {
     borderRadius: Radii.inner,
     borderWidth: 1,
-    padding: 16,
+    padding: 18,
     alignItems: 'center',
   },
   emptyText: {
@@ -455,8 +468,8 @@ const styles = StyleSheet.create({
   itemRow: {
     borderRadius: Radii.inner,
     borderWidth: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingHorizontal: 13,
+    paddingVertical: 12,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -464,7 +477,7 @@ const styles = StyleSheet.create({
   },
   itemLeft: {
     flex: 1,
-    gap: 4,
+    gap: 6,
   },
   itemTopLine: {
     flexDirection: 'row',
@@ -484,26 +497,26 @@ const styles = StyleSheet.create({
   },
   itemName: {
     fontFamily: FontFamily.bold,
-    fontSize: 14,
+    fontSize: 14.5,
   },
   itemMeta: {
     fontFamily: FontFamily.regular,
-    fontSize: 12,
+    fontSize: 12.5,
   },
   itemPriceBadge: {
     paddingHorizontal: 10,
-    paddingVertical: 5,
+    paddingVertical: 6,
     borderRadius: 7,
   },
   itemPriceText: {
     fontFamily: FontFamily.bold,
-    fontSize: 12,
+    fontSize: 12.5,
   },
   paymentRow: {
     borderRadius: Radii.inner,
     borderWidth: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingHorizontal: 13,
+    paddingVertical: 12,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -511,7 +524,7 @@ const styles = StyleSheet.create({
   },
   paymentLeft: {
     flex: 1,
-    gap: 3,
+    gap: 5,
   },
   paymentTopLine: {
     flexDirection: 'row',
@@ -522,38 +535,29 @@ const styles = StyleSheet.create({
     fontFamily: FontFamily.bold,
     fontSize: 14,
   },
-  methodBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: Radii.badge,
-  },
-  methodBadgeText: {
-    fontFamily: FontFamily.bold,
-    fontSize: 10,
-  },
   paymentTime: {
     fontFamily: FontFamily.regular,
     fontSize: 12,
   },
   paymentAmount: {
     fontFamily: FontFamily.extrabold,
-    fontSize: 14,
+    fontSize: 14.5,
   },
   totalRow: {
     borderRadius: Radii.inner,
     borderWidth: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
   totalLabel: {
     fontFamily: FontFamily.bold,
-    fontSize: 13,
+    fontSize: 13.5,
   },
   totalValue: {
     fontFamily: FontFamily.extrabold,
-    fontSize: 15,
+    fontSize: 15.5,
   },
 });

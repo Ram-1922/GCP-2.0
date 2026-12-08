@@ -660,11 +660,13 @@ const styles = StyleSheet.create({
   },
   presetRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 8,
   },
   presetChip: {
     flex: 1,
-    paddingVertical: 8,
+    minWidth: 120,
+    paddingVertical: 9,
     paddingHorizontal: 10,
     borderRadius: 8,
     borderWidth: 1,

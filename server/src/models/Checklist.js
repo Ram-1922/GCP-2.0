@@ -1,5 +1,15 @@
 import mongoose from 'mongoose';
 
+const actorSchema = new mongoose.Schema(
+  {
+    id: { type: String, required: true },
+    userCode: { type: String, default: '' },
+    name: { type: String, default: 'User' },
+    shopName: { type: String, default: '' },
+  },
+  { _id: false }
+);
+
 const paymentEntrySchema = new mongoose.Schema(
   {
     id: { type: String, required: true },
@@ -7,6 +17,7 @@ const paymentEntrySchema = new mongoose.Schema(
     paymentMethod: { type: String, enum: ['cash', 'gpay'], default: 'cash' },
     timestamp: { type: Number, required: true },
     note: { type: String, default: 'Payment' },
+    addedBy: { type: actorSchema, default: null },
   },
   { _id: false }
 );
@@ -24,6 +35,7 @@ const checklistItemSchema = new mongoose.Schema(
     price: { type: Number, default: null },
     createdAt: { type: Number, required: true },
     purchasedAt: { type: Number, default: null },
+    addedBy: { type: actorSchema, default: null },
   },
   { _id: false }
 );
@@ -35,6 +47,10 @@ const checklistSchema = new mongoose.Schema(
       ref: 'User',
       required: true,
       index: true,
+    },
+    createdBy: {
+      type: actorSchema,
+      default: null,
     },
     clientId: {
       type: String,
@@ -94,15 +110,16 @@ checklistSchema.index({ ownerId: 1, createdAt: -1 });
 
 export function serializeChecklist(doc) {
   if (!doc) return null;
+  const plain = typeof doc.toObject === 'function' ? doc.toObject() : doc;
   const categoryTotalsObj = {};
-  if (doc.categoryInBillTotals instanceof Map) {
-    for (const [k, v] of doc.categoryInBillTotals.entries()) {
+  if (plain.categoryInBillTotals instanceof Map) {
+    for (const [k, v] of plain.categoryInBillTotals.entries()) {
       if (typeof v === 'number' && Number.isFinite(v) && v >= 0) {
         categoryTotalsObj[String(k)] = Math.round(v * 100) / 100;
       }
     }
-  } else if (doc.categoryInBillTotals && typeof doc.categoryInBillTotals === 'object') {
-    for (const [k, v] of Object.entries(doc.categoryInBillTotals)) {
+  } else if (plain.categoryInBillTotals && typeof plain.categoryInBillTotals === 'object') {
+    for (const [k, v] of Object.entries(plain.categoryInBillTotals)) {
       if (typeof v === 'number' && Number.isFinite(v) && v >= 0) {
         categoryTotalsObj[String(k)] = Math.round(v * 100) / 100;
       }
@@ -110,17 +127,18 @@ export function serializeChecklist(doc) {
   }
 
   return {
-    id: doc.clientId,
-    ownerId: String(doc.ownerId),
-    title: doc.title,
-    initialPayment: doc.initialPayment,
-    budget: doc.budget,
-    paymentMethod: doc.paymentMethod,
-    payments: Array.isArray(doc.payments) ? doc.payments : [],
-    createdAt: doc.createdAt,
-    completedAt: doc.completedAt ?? null,
-    isCompleted: Boolean(doc.isCompleted),
-    items: Array.isArray(doc.items) ? doc.items : [],
+    id: plain.clientId,
+    ownerId: String(plain.ownerId),
+    createdBy: plain.createdBy ?? null,
+    title: plain.title,
+    initialPayment: plain.initialPayment,
+    budget: plain.budget,
+    paymentMethod: plain.paymentMethod,
+    payments: Array.isArray(plain.payments) ? plain.payments : [],
+    createdAt: plain.createdAt,
+    completedAt: plain.completedAt ?? null,
+    isCompleted: Boolean(plain.isCompleted),
+    items: Array.isArray(plain.items) ? plain.items : [],
     categoryInBillTotals: categoryTotalsObj,
   };
 }

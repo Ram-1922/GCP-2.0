@@ -244,77 +244,79 @@ export function ConnectionsModal() {
                   You have not sent any connection invites yet.
                 </Text>
               ) : (
-                outgoingConnections.map((conn) => (
-                  <View
-                    key={conn.id}
-                    style={[
-                      styles.outgoingCard,
-                      { backgroundColor: theme.inputBg, borderColor: theme.border },
-                    ]}>
-                    <View style={styles.connTop}>
-                      <UserAvatar
-                        name={conn.recipient.name}
-                        photo={conn.recipient.profilePhoto}
-                        size={38}
-                      />
-                      <View style={styles.connInfo}>
-                        <Text style={[styles.connName, { color: theme.text }]} numberOfLines={1}>
-                          {conn.recipient.name}
-                          {conn.recipient.shopName ? ` (${conn.recipient.shopName})` : ''}
-                        </Text>
-                        <Text
-                          style={[styles.connMeta, { color: theme.textSecondary }]}
-                          numberOfLines={1}>
-                          {conn.recipient.userCode} • {conn.recipient.email}
-                        </Text>
-                      </View>
-                      <View
-                        style={[
-                          styles.statusBadge,
-                          {
-                            backgroundColor:
-                              conn.status === 'approved'
-                                ? theme.successBg
-                                : conn.status === 'rejected'
-                                  ? theme.dangerBg
-                                  : theme.warningBg,
-                          },
-                        ]}>
-                        <Text
+                outgoingConnections.map((conn) => {
+                  const isApproved = conn.status === 'approved';
+                  return (
+                    <Pressable
+                      key={conn.id}
+                      disabled={!isApproved}
+                      onPress={() => {
+                        if (!isApproved) return;
+                        switchWorkspace(conn.recipient.id);
+                        closeMenuModal();
+                      }}
+                      style={({ pressed }) => [
+                        styles.outgoingCard,
+                        {
+                          backgroundColor: theme.inputBg,
+                          borderColor: isApproved ? theme.primary : theme.border,
+                        },
+                        isApproved && pressed && styles.pressed,
+                      ]}>
+                      <View style={styles.connTop}>
+                        <UserAvatar
+                          name={conn.recipient.name}
+                          photo={conn.recipient.profilePhoto}
+                          size={40}
+                        />
+                        <View style={styles.connInfo}>
+                          <Text style={[styles.connName, { color: theme.text }]} numberOfLines={1}>
+                            {conn.recipient.name}
+                            {conn.recipient.shopName ? ` (${conn.recipient.shopName})` : ''}
+                          </Text>
+                          <Text
+                            style={[styles.connMeta, { color: theme.textSecondary }]}
+                            numberOfLines={1}>
+                            {conn.recipient.userCode} • {conn.recipient.email}
+                          </Text>
+                        </View>
+                        <View
                           style={[
-                            styles.statusBadgeText,
+                            styles.statusBadge,
                             {
-                              color:
+                              backgroundColor:
                                 conn.status === 'approved'
-                                  ? theme.success
+                                  ? theme.successBg
                                   : conn.status === 'rejected'
-                                    ? theme.danger
-                                    : theme.warning,
+                                    ? theme.dangerBg
+                                    : theme.warningBg,
                             },
                           ]}>
-                          {conn.status.toUpperCase()}
-                        </Text>
+                          <Text
+                            style={[
+                              styles.statusBadgeText,
+                              {
+                                color:
+                                  conn.status === 'approved'
+                                    ? theme.success
+                                    : conn.status === 'rejected'
+                                      ? theme.danger
+                                      : theme.warning,
+                              },
+                            ]}>
+                            {conn.status.toUpperCase()}
+                          </Text>
+                        </View>
                       </View>
-                    </View>
 
-                    {conn.status === 'approved' ? (
-                      <Pressable
-                        onPress={() => {
-                          switchWorkspace(conn.recipient.id);
-                          closeMenuModal();
-                        }}
-                        style={({ pressed }) => [
-                          styles.openWorkspaceBtn,
-                          { backgroundColor: theme.primaryBg, borderColor: theme.primary },
-                          pressed && styles.pressed,
-                        ]}>
-                        <Text style={[styles.openWorkspaceText, { color: theme.primary }]}>
-                          Switch to {conn.recipient.name}'s Workspace
+                      {isApproved ? (
+                        <Text style={[styles.openWorkspaceHint, { color: theme.primary }]}>
+                          Tap card to open {conn.recipient.name}'s workspace ›
                         </Text>
-                      </Pressable>
-                    ) : null}
-                  </View>
-                ))
+                      ) : null}
+                    </Pressable>
+                  );
+                })
               )}
             </View>
           </ScrollView>
@@ -459,16 +461,10 @@ const styles = StyleSheet.create({
     fontFamily: FontFamily.extrabold,
     fontSize: 10,
   },
-  openWorkspaceBtn: {
-    height: 38,
-    borderRadius: 9,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  openWorkspaceText: {
+  openWorkspaceHint: {
     fontFamily: FontFamily.bold,
     fontSize: 12,
+    textAlign: 'right',
   },
   pressed: {
     opacity: 0.78,

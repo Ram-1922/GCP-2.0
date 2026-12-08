@@ -1,11 +1,16 @@
+import { Image } from 'expo-image';
 import { memo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { ActorBadge } from '@/components/ui/ActorBadge';
+import { AnimatedCardPressable } from '@/components/ui/AnimatedCardPressable';
 import { Icon3D } from '@/components/ui/Icon3D';
 import { FontFamily, IosShadow, Radii, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { ChecklistItem } from '@/types/checklist';
 import { formatItemWeight, formatPrice, formatQuantity } from '@/utils/checklist-helpers';
+
+const MORE_VERT_ICON = require('@/assets/images/icons/moreVert.png');
 
 interface ChecklistItemCardProps {
   item: ChecklistItem;
@@ -30,8 +35,21 @@ export const ChecklistItemCard = memo(function ChecklistItemCard({
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const weightLabel = formatItemWeight(item);
 
+  const isTappable = canPurchase || canManageItems;
+
+  const handleCardPress = () => {
+    if (canPurchase) {
+      onPurchasePress(item);
+    } else if (canManageItems) {
+      onEdit(item);
+    }
+  };
+
   return (
-    <View
+    <AnimatedCardPressable
+      disabled={!isTappable}
+      onPress={handleCardPress}
+      activeBorderColor={item.isPurchased ? theme.success : theme.primary}
       style={[
         styles.card,
         IosShadow,
@@ -39,7 +57,15 @@ export const ChecklistItemCard = memo(function ChecklistItemCard({
           backgroundColor: theme.card,
           borderColor: item.isPurchased ? theme.success : theme.border,
         },
-      ]}>
+      ]}
+      accessibilityRole={isTappable ? 'button' : undefined}
+      accessibilityLabel={
+        canPurchase
+          ? item.isPurchased
+            ? `Update purchase price for ${item.name}`
+            : `Tap to purchase ${item.name}`
+          : item.name
+      }>
       <View style={styles.headerRow}>
         <View style={styles.titleBlock}>
           <Text
@@ -95,95 +121,72 @@ export const ChecklistItemCard = memo(function ChecklistItemCard({
           </View>
         </View>
 
-        <View
-          style={[
-            styles.statusPill,
-            {
-              backgroundColor: item.isPurchased ? theme.successBg : theme.warningBg,
-            },
-          ]}>
-          <Icon3D
-            name={item.isPurchased ? 'check' : 'clock'}
-            size="xs"
-            tone={item.isPurchased ? 'sage' : 'amber'}
-          />
-          <Text
+        <View style={styles.rightControlsCol}>
+          <View
             style={[
-              styles.statusText,
-              { color: item.isPurchased ? theme.success : theme.warning },
+              styles.statusPill,
+              {
+                backgroundColor: item.isPurchased ? theme.successBg : theme.warningBg,
+              },
             ]}>
-            {item.isPurchased ? 'Purchased' : 'Pending'}
-          </Text>
+            <Icon3D
+              name={item.isPurchased ? 'check' : 'clock'}
+              size="xs"
+              tone={item.isPurchased ? 'sage' : 'amber'}
+            />
+            <Text
+              style={[
+                styles.statusText,
+                { color: item.isPurchased ? theme.success : theme.warning },
+              ]}>
+              {item.isPurchased ? 'Purchased' : 'Pending'}
+            </Text>
+          </View>
+
+          {canManageItems ? (
+            <Pressable
+              onPress={(e) => {
+                e.stopPropagation();
+                setDropdownOpen((prev) => !prev);
+              }}
+              hitSlop={8}
+              style={({ pressed }) => [
+                styles.moreBtn,
+                {
+                  backgroundColor: dropdownOpen ? theme.primaryBg : theme.backgroundElement,
+                  borderColor: dropdownOpen ? theme.primary : theme.border,
+                },
+                pressed && styles.pressed,
+              ]}
+              accessibilityRole="button"
+              accessibilityState={{ expanded: dropdownOpen }}
+              accessibilityLabel={`More options for ${item.name}`}>
+              <Image
+                source={MORE_VERT_ICON}
+                contentFit="contain"
+                tintColor={dropdownOpen ? theme.primary : theme.text}
+                style={{ width: 16, height: 16 }}
+              />
+            </Pressable>
+          ) : null}
         </View>
       </View>
 
-      {canPurchase || canManageItems ? (
-        <>
-          <View style={[styles.divider, { backgroundColor: theme.border }]} />
-
-          <View style={styles.actionsRow}>
-            {canPurchase ? (
-              <Pressable
-                onPress={() => onPurchasePress(item)}
-                style={({ pressed }) => [
-                  styles.purchaseButton,
-                  {
-                    backgroundColor: item.isPurchased ? theme.successBg : theme.primary,
-                  },
-                  pressed && styles.pressed,
-                ]}
-                accessibilityRole="button"
-                accessibilityLabel={
-                  item.isPurchased
-                    ? `Update purchase price for ${item.name}`
-                    : `Purchase ${item.name}`
-                }>
-                <Icon3D
-                  name={item.isPurchased ? 'check' : 'cart'}
-                  size="xs"
-                  tone={item.isPurchased ? 'sage' : 'espresso'}
-                />
-                <Text
-                  style={[
-                    styles.actionText,
-                    { color: item.isPurchased ? theme.success : theme.primaryText },
-                  ]}>
-                  {item.isPurchased ? 'Purchased' : 'Purchase'}
-                </Text>
-              </Pressable>
-            ) : null}
-
-            {canManageItems ? (
-              <Pressable
-                onPress={() => setDropdownOpen((prev) => !prev)}
-                style={({ pressed }) => [
-                  styles.dropdownTrigger,
-                  !canPurchase && { flex: 1 },
-                  {
-                    backgroundColor: dropdownOpen ? theme.primaryBg : theme.backgroundElement,
-                    borderColor: dropdownOpen ? theme.primary : theme.border,
-                  },
-                  pressed && styles.pressed,
-                ]}
-                accessibilityRole="button"
-                accessibilityState={{ expanded: dropdownOpen }}
-                accessibilityLabel={`Actions dropdown for ${item.name}`}>
-                <Text
-                  style={[
-                    styles.dropdownTriggerText,
-                    { color: dropdownOpen ? theme.primary : theme.text },
-                  ]}>
-                  Options
-                </Text>
-                <Icon3D
-                  name={dropdownOpen ? 'chevronUp' : 'chevronDown'}
-                  size="xs"
-                  tone={dropdownOpen ? 'terracotta' : 'stone'}
-                />
-              </Pressable>
-            ) : null}
+      {(item.addedBy || canPurchase) ? (
+        <View style={styles.footerRow}>
+          <View style={styles.actorWrap}>
+            <ActorBadge actor={item.addedBy} prefix="Added by" />
           </View>
-        </>
+          {canPurchase ? (
+            <Text
+              style={[
+                styles.tapPrompt,
+                { color: item.isPurchased ? theme.success : theme.primary },
+              ]}>
+              {item.isPurchased ? 'Tap to edit price ›' : 'Tap to purchase ›'}
+            </Text>
+          ) : null}
+        </View>
       ) : null}
 
       {canManageItems && dropdownOpen ? (
@@ -196,7 +199,8 @@ export const ChecklistItemCard = memo(function ChecklistItemCard({
             },
           ]}>
           <Pressable
-            onPress={() => {
+            onPress={(e) => {
+              e.stopPropagation();
               setDropdownOpen(false);
               onEdit(item);
             }}
@@ -212,7 +216,8 @@ export const ChecklistItemCard = memo(function ChecklistItemCard({
           </Pressable>
 
           <Pressable
-            onPress={() => {
+            onPress={(e) => {
+              e.stopPropagation();
               setDropdownOpen(false);
               onAddQuantity(item.id);
             }}
@@ -230,7 +235,8 @@ export const ChecklistItemCard = memo(function ChecklistItemCard({
           </Pressable>
 
           <Pressable
-            onPress={() => {
+            onPress={(e) => {
+              e.stopPropagation();
               setDropdownOpen(false);
               onDelete(item);
             }}
@@ -242,7 +248,7 @@ export const ChecklistItemCard = memo(function ChecklistItemCard({
           </Pressable>
         </View>
       ) : null}
-    </View>
+    </AnimatedCardPressable>
   );
 });
 
@@ -265,7 +271,7 @@ const styles = StyleSheet.create({
   },
   nameText: {
     fontFamily: FontFamily.bold,
-    fontSize: 16,
+    fontSize: 16.5,
     lineHeight: 22,
   },
   purchasedNameText: {
@@ -289,66 +295,51 @@ const styles = StyleSheet.create({
     fontSize: 12,
     includeFontPadding: false,
   },
+  rightControlsCol: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
   statusPill: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
+    gap: 5,
     paddingLeft: 5,
-    paddingRight: 10,
+    paddingRight: 9,
     height: 32,
     borderRadius: Radii.chip,
   },
   statusText: {
     fontFamily: FontFamily.bold,
-    fontSize: 12,
+    fontSize: 11.5,
     lineHeight: 16,
     includeFontPadding: false,
     textAlignVertical: 'center',
   },
-  divider: {
-    height: 1,
-    opacity: 0.75,
-  },
-  actionsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  purchaseButton: {
-    flex: 1,
-    height: 42,
-    paddingHorizontal: 14,
-    borderRadius: Radii.button,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-  },
-  actionText: {
-    fontFamily: FontFamily.bold,
-    fontSize: 13,
-    lineHeight: 17,
-    includeFontPadding: false,
-    textAlignVertical: 'center',
-  },
-  dropdownTrigger: {
-    height: 42,
-    paddingHorizontal: 12,
+  moreBtn: {
+    width: 32,
+    height: 32,
     borderRadius: Radii.button,
     borderWidth: 1,
-    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
-    minWidth: 112,
   },
-  dropdownTriggerText: {
+  footerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 8,
+    paddingTop: 2,
+  },
+  actorWrap: {
+    flexShrink: 1,
+  },
+  tapPrompt: {
     fontFamily: FontFamily.bold,
-    fontSize: 13,
-    lineHeight: 17,
-    includeFontPadding: false,
-    textAlignVertical: 'center',
+    fontSize: 12,
+    marginLeft: 'auto',
   },
   dropdownMenu: {
     borderRadius: Radii.inner,
@@ -360,7 +351,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     paddingHorizontal: 12,
-    height: 48,
+    height: 46,
   },
   dropdownItemText: {
     fontFamily: FontFamily.bold,

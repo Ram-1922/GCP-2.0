@@ -3,6 +3,7 @@ import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 
 
 import { Icon3D } from '@/components/ui/Icon3D';
 import { FontFamily, IosShadow, Radii, Spacing } from '@/constants/theme';
+import { useResponsive } from '@/hooks/use-responsive';
 import { useTheme } from '@/hooks/use-theme';
 import {
   CategoryFilter,
@@ -40,6 +41,7 @@ export function SearchAndSortBar({
   counts,
 }: SearchAndSortBarProps) {
   const theme = useTheme();
+  const { isNarrow } = useResponsive();
   const [sortModalVisible, setSortModalVisible] = useState(false);
   const [filterModalVisible, setFilterModalVisible] = useState(false);
 
@@ -106,14 +108,16 @@ export function SearchAndSortBar({
             size="xs"
             tone={categoryFilter !== 'all' ? 'plum' : 'slate'}
           />
-          <Text
-            style={[
-              styles.controlButtonText,
-              { color: categoryFilter !== 'all' ? theme.accent : theme.text },
-            ]}
-            numberOfLines={1}>
-            Filter
-          </Text>
+          {!isNarrow ? (
+            <Text
+              style={[
+                styles.controlButtonText,
+                { color: categoryFilter !== 'all' ? theme.accent : theme.text },
+              ]}
+              numberOfLines={1}>
+              Filter
+            </Text>
+          ) : null}
         </Pressable>
 
         <Pressable
@@ -129,9 +133,11 @@ export function SearchAndSortBar({
           accessibilityRole="button"
           accessibilityLabel={`Sort options, currently ${activeSortLabel}`}>
           <Icon3D name="sort" size="xs" tone="terracotta" />
-          <Text style={[styles.controlButtonText, { color: theme.text }]} numberOfLines={1}>
-            Sort
-          </Text>
+          {!isNarrow ? (
+            <Text style={[styles.controlButtonText, { color: theme.text }]} numberOfLines={1}>
+              Sort
+            </Text>
+          ) : null}
         </Pressable>
       </View>
 

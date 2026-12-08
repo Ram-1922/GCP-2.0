@@ -15,6 +15,7 @@ import { UserAvatar } from '@/components/menu/UserAvatar';
 import { Icon3D } from '@/components/ui/Icon3D';
 import { FontFamily, IosShadow, Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
+import { useResponsive } from '@/hooks/use-responsive';
 import { useTheme } from '@/hooks/use-theme';
 import { ConnectionPermissions } from '@/types/checklist';
 
@@ -31,6 +32,7 @@ function describePermissions(perms: ConnectionPermissions): string {
 export function MenuDrawerModal() {
   const theme = useTheme();
   const safeAreaInsets = useSafeAreaInsets();
+  const { isCompact, isTablet } = useResponsive();
   const {
     user,
     accessibleWorkspaces,
@@ -75,6 +77,8 @@ export function MenuDrawerModal() {
             styles.sidebar,
             IosShadow,
             {
+              width: isTablet ? 360 : isCompact ? '85%' : '78%',
+              maxWidth: 390,
               backgroundColor: theme.cardSolid,
               borderLeftColor: theme.border,
               paddingTop: Math.max(safeAreaInsets.top + 10, 24),
