@@ -6,6 +6,7 @@ import mongoose from 'mongoose';
 import authRoutes from './routes/auth.js';
 import checklistRoutes from './routes/checklists.js';
 import connectionRoutes from './routes/connections.js';
+import { getMailTransportStatus } from './utils/mailer.js';
 
 const app = express();
 const PORT = Number(process.env.PORT || 4000);
@@ -118,11 +119,14 @@ app.get('/api/health', async (_req, res) => {
     await ensureDatabaseConnected();
   }
   const dbState = mongoose.connection.readyState;
+  const mailStatus = getMailTransportStatus();
   res.json({
     ok: true,
     service: 'GCP-2.0 API',
     dbState,
     dbConnected: dbState === 1,
+    emailConfigured: mailStatus.configured,
+    emailProvider: mailStatus.provider,
     timestamp: Date.now(),
   });
 });

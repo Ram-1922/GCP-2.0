@@ -19,44 +19,67 @@ export function hasConfiguredResend() {
 export function hasConfiguredSmtp() {
   const user = process.env.SMTP_USER?.trim();
   const pass = process.env.SMTP_PASS?.replace(/\s+/g, '');
-  return Boolean(process.env.SMTP_HOST?.trim() && user && pass);
+  const host =
+    process.env.SMTP_HOST?.trim() ||
+    (user && /@(gmail|googlemail)\.com$/i.test(user) ? 'smtp.gmail.com' : '');
+  return Boolean(host && user && pass);
+}
+
+export function getMailTransportStatus() {
+  if (hasConfiguredWebhook()) return { configured: true, provider: 'webhook' };
+  if (hasConfiguredBrevo()) return { configured: true, provider: 'brevo' };
+  if (hasConfiguredResend()) return { configured: true, provider: 'resend' };
+  if (hasConfiguredSmtp()) return { configured: true, provider: 'smtp' };
+  return { configured: false, provider: 'test' };
 }
 
 function buildOtpEmailContent(otp, purpose) {
   const subjectMap = {
-    register: 'Verify your email for GCP-2.0',
-    login: 'Your GCP-2.0 Sign-In OTP',
-    verify_email: 'Verify your email address — GCP-2.0',
-    forgot_password: 'Reset your GCP-2.0 password',
+    register: 'Your GCP-2.0 account verification code',
+    login: 'Your GCP-2.0 sign-in verification code',
+    verify_email: 'Confirm your email address for GCP-2.0',
+    forgot_password: 'GCP-2.0 password reset code',
   };
 
   const titleMap = {
-    register: 'Complete Your Registration',
-    login: 'Sign In Verification Code',
-    verify_email: 'Verify Your Email Address',
-    forgot_password: 'Password Reset Verification Code',
+    register: 'Complete your account setup',
+    login: 'Sign-in verification',
+    verify_email: 'Confirm your email address',
+    forgot_password: 'Reset your password',
   };
 
-  const subject = subjectMap[purpose] || 'Your GCP-2.0 Verification Code';
-  const heading = titleMap[purpose] || 'Verification Code';
+  const subject = subjectMap[purpose] || 'Your GCP-2.0 verification code';
+  const heading = titleMap[purpose] || 'Verification code';
 
-  const html = `
-    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; max-width: 480px; margin: 0 auto; padding: 24px; background: #F2F5F9; border-radius: 12px; border: 1px solid #DCE3EE;">
-      <h2 style="color: #2563EB; margin: 0 0 6px;">GCP-2.0</h2>
-      <p style="color: #0F172A; font-size: 15px; font-weight: 700; margin: 0 0 14px;">${heading}</p>
-      <p style="color: #475569; font-size: 14px; line-height: 20px; margin: 0 0 18px;">
-        Enter the 6-digit verification code below in the app. This code expires in 10 minutes.
-      </p>
-      <div style="background: #FFFFFF; border: 1.5px solid #2563EB; border-radius: 10px; padding: 16px; text-align: center; margin-bottom: 18px;">
-        <span style="font-size: 28px; font-weight: 800; letter-spacing: 6px; color: #2563EB;">${otp}</span>
-      </div>
-      <p style="color: #64748B; font-size: 12px; margin: 0;">
-        If you did not request this code, you can safely ignore this email.
-      </p>
-    </div>
-  `;
+  const html = `<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>${subject}</title>
+  </head>
+  <body style="margin: 0; padding: 24px 12px; background-color: #F2F5F9; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; color: #0F172A;">
+    <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="max-width: 480px; margin: 0 auto; background-color: #FFFFFF; border-radius: 12px; border: 1px solid #DCE3EE;">
+      <tr>
+        <td style="padding: 24px;">
+          <p style="margin: 0 0 6px; font-size: 18px; font-weight: 700; color: #2563EB;">GCP-2.0</p>
+          <p style="margin: 0 0 14px; font-size: 15px; font-weight: 600; color: #0F172A;">${heading}</p>
+          <p style="margin: 0 0 18px; font-size: 14px; line-height: 21px; color: #475569;">
+            Use the 6-digit verification code below in the GCP-2.0 app. This code expires in 10 minutes.
+          </p>
+          <div style="background-color: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 10px; padding: 14px; text-align: center; margin-bottom: 18px;">
+            <span style="font-size: 26px; font-weight: 700; letter-spacing: 4px; color: #0F172A;">${otp}</span>
+          </div>
+          <p style="margin: 0; font-size: 12px; line-height: 18px; color: #64748B;">
+            You received this automated transactional email because an action was requested for your GCP-2.0 account. If this was not you, no action is needed.
+          </p>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>`;
 
-  const text = `GCP-2.0 — ${heading}\n\nYour 6-digit verification code is: ${otp}\nThis code expires in 10 minutes.`;
+  const text = `GCP-2.0 - ${heading}\n\nYour 6-digit verification code is: ${otp}\nThis code expires in 10 minutes.\n\nIf you did not request this, you can safely ignore this message.`;
 
   return { subject, heading, html, text };
 }
@@ -146,15 +169,17 @@ async function sendViaResendApi(toEmail, content) {
 
 async function getSmtpTransporter() {
   if (hasConfiguredSmtp()) {
-    const host = process.env.SMTP_HOST.trim();
+    const smtpUser = process.env.SMTP_USER.trim();
+    const smtpPass = process.env.SMTP_PASS.replace(/\s+/g, '');
+    const host =
+      process.env.SMTP_HOST?.trim() ||
+      (/@(gmail|googlemail)\.com$/i.test(smtpUser) ? 'smtp.gmail.com' : '');
     const port = Number(process.env.SMTP_PORT || 465);
     const secure =
       process.env.SMTP_SECURE !== undefined
         ? process.env.SMTP_SECURE === 'true'
         : port === 465;
 
-    const smtpUser = process.env.SMTP_USER.trim();
-    const smtpPass = process.env.SMTP_PASS.replace(/\s+/g, '');
     const from = process.env.SMTP_FROM?.trim() || `"GCP-2.0" <${smtpUser}>`;
     const signature = `${host}:${port}:${secure}:${smtpUser}:${smtpPass}:${from}`;
 
@@ -166,13 +191,14 @@ async function getSmtpTransporter() {
     cachedSmtpBundle = {
       mode: 'smtp',
       from,
+      replyTo: smtpUser,
       port,
       transporter: nodemailer.createTransport({
         host,
         port,
         secure,
         family: 4,
-        pool: true,
+        pool: !process.env.VERCEL,
         maxConnections: 3,
         maxMessages: 50,
         connectionTimeout: 10000,
@@ -229,14 +255,19 @@ export async function sendOtpEmail(toEmail, otp, purpose) {
 
   // 4. Direct SMTP (works locally, on Vercel, or on port 2525)
   if (hasConfiguredSmtp()) {
-    const { transporter, from, port } = await getSmtpTransporter();
+    const { transporter, from, replyTo, port } = await getSmtpTransporter();
     try {
       await transporter.sendMail({
         from,
+        replyTo,
         to: toEmail,
         subject: content.subject,
         text: content.text,
         html: content.html,
+        headers: {
+          'Auto-Submitted': 'auto-generated',
+          'X-Auto-Response-Suppress': 'OOF, AutoReply',
+        },
       });
       console.log(`[Email:smtp] ${purpose} -> ${toEmail}`);
       return { mode: 'smtp', previewUrl: null };
