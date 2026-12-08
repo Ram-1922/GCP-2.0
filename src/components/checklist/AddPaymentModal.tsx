@@ -78,9 +78,9 @@ export function AddPaymentModal({ checklist, onClose, onAddPayment }: AddPayment
           styles.backdrop,
           Platform.OS === 'android' && keyboardHeight > 0 ? { paddingBottom: keyboardHeight } : null,
         ]}>
-        <Pressable style={styles.backdropDismiss} onPress={onClose}>
-          <Pressable
-            onPress={(e) => e.stopPropagation()}
+        <View style={styles.backdropDismiss}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+          <View
             style={[
               styles.card,
               IosShadow,
@@ -103,7 +103,8 @@ export function AddPaymentModal({ checklist, onClose, onAddPayment }: AddPayment
             </Text>
 
             <ScrollView
-              showsVerticalScrollIndicator={false}
+              showsVerticalScrollIndicator
+              nestedScrollEnabled
               keyboardShouldPersistTaps="handled"
               style={styles.scrollArea}
               contentContainerStyle={styles.scrollContent}>
@@ -228,8 +229,8 @@ export function AddPaymentModal({ checklist, onClose, onAddPayment }: AddPayment
                 </View>
               ) : null}
             </ScrollView>
-          </Pressable>
-        </Pressable>
+          </View>
+        </View>
       </KeyboardAvoidingView>
     </Modal>
   );
@@ -257,6 +258,7 @@ const styles = StyleSheet.create({
   },
   scrollArea: {
     flexGrow: 0,
+    flexShrink: 1,
   },
   scrollContent: {
     gap: 14,

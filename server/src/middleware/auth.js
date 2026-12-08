@@ -22,7 +22,7 @@ export function getJwtSecret() {
 export function signAuthToken(userId) {
   return jwt.sign({ userId: String(userId) }, getJwtSecret(), {
     algorithm: 'HS256',
-    expiresIn: '30d',
+    expiresIn: '90d',
   });
 }
 

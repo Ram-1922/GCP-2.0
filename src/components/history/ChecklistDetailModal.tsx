@@ -58,9 +58,9 @@ export function ChecklistDetailModal({ checklist, onClose }: ChecklistDetailModa
 
   return (
     <Modal visible={Boolean(checklist)} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose}>
-        <Pressable
-          onPress={(e) => e.stopPropagation()}
+      <View style={styles.backdrop}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+        <View
           style={[
             styles.sheet,
             isTablet && styles.sheetTablet,
@@ -110,7 +110,8 @@ export function ChecklistDetailModal({ checklist, onClose }: ChecklistDetailModa
           <ScrollView
             style={styles.bodyScroll}
             contentContainerStyle={styles.bodyContent}
-            showsVerticalScrollIndicator={false}>
+            nestedScrollEnabled
+            showsVerticalScrollIndicator>
             {/* Checklist Budget & Count Details */}
             <View
               style={[
@@ -348,8 +349,8 @@ export function ChecklistDetailModal({ checklist, onClose }: ChecklistDetailModa
               )}
             </View>
           </ScrollView>
-        </Pressable>
-      </Pressable>
+        </View>
+      </View>
     </Modal>
   );
 }
@@ -407,6 +408,7 @@ const styles = StyleSheet.create({
   },
   bodyScroll: {
     flexGrow: 0,
+    flexShrink: 1,
   },
   bodyContent: {
     gap: 18,

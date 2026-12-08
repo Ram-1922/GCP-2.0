@@ -193,9 +193,9 @@ export function SearchAndSortBar({
         transparent
         animationType="fade"
         onRequestClose={() => setFilterModalVisible(false)}>
-        <Pressable style={styles.modalBackdrop} onPress={() => setFilterModalVisible(false)}>
-          <Pressable
-            onPress={(e) => e.stopPropagation()}
+        <View style={styles.modalBackdrop}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setFilterModalVisible(false)} />
+          <View
             style={[
               styles.modalCard,
               IosShadow,
@@ -218,7 +218,11 @@ export function SearchAndSortBar({
               </Pressable>
             </View>
 
-            <ScrollView style={styles.sortScroll} contentContainerStyle={styles.sortList}>
+            <ScrollView
+              style={styles.sortScroll}
+              contentContainerStyle={styles.sortList}
+              nestedScrollEnabled
+              showsVerticalScrollIndicator>
               {categoryChoices.map((choice) => {
                 const isSelected = choice.key === categoryFilter;
                 return (
@@ -252,8 +256,8 @@ export function SearchAndSortBar({
                 );
               })}
             </ScrollView>
-          </Pressable>
-        </Pressable>
+          </View>
+        </View>
       </Modal>
 
       {/* Sort Options Modal */}
@@ -262,9 +266,9 @@ export function SearchAndSortBar({
         transparent
         animationType="fade"
         onRequestClose={() => setSortModalVisible(false)}>
-        <Pressable style={styles.modalBackdrop} onPress={() => setSortModalVisible(false)}>
-          <Pressable
-            onPress={(e) => e.stopPropagation()}
+        <View style={styles.modalBackdrop}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setSortModalVisible(false)} />
+          <View
             style={[
               styles.modalCard,
               IosShadow,
@@ -287,7 +291,11 @@ export function SearchAndSortBar({
               </Pressable>
             </View>
 
-            <ScrollView style={styles.sortScroll} contentContainerStyle={styles.sortList}>
+            <ScrollView
+              style={styles.sortScroll}
+              contentContainerStyle={styles.sortList}
+              nestedScrollEnabled
+              showsVerticalScrollIndicator>
               {SORT_OPTIONS.map((option) => {
                 const isSelected = option.value === sortOption;
                 return (
@@ -321,8 +329,8 @@ export function SearchAndSortBar({
                 );
               })}
             </ScrollView>
-          </Pressable>
-        </Pressable>
+          </View>
+        </View>
       </Modal>
     </View>
   );
@@ -443,6 +451,7 @@ const styles = StyleSheet.create({
   },
   sortScroll: {
     flexGrow: 0,
+    flexShrink: 1,
   },
   sortList: {
     gap: 4,

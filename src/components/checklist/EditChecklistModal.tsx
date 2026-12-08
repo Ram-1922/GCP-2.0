@@ -4,6 +4,7 @@ import {
   Modal,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -80,9 +81,9 @@ export function EditChecklistModal({ checklist, onClose, onSave }: EditChecklist
           styles.backdrop,
           Platform.OS === 'android' && keyboardHeight > 0 ? { paddingBottom: keyboardHeight } : null,
         ]}>
-        <Pressable style={styles.backdropDismiss} onPress={onClose}>
-          <Pressable
-            onPress={(e) => e.stopPropagation()}
+        <View style={styles.backdropDismiss}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+          <View
             style={[
               styles.card,
               IosShadow,
@@ -101,79 +102,86 @@ export function EditChecklistModal({ checklist, onClose, onSave }: EditChecklist
               </Pressable>
             </View>
 
-            <View style={styles.fieldGroup}>
-              <Text style={[styles.label, { color: theme.textSecondary }]}>Checklist Name</Text>
-              <TextInput
-                value={title}
-                onChangeText={(value) => {
-                  setTitle(value);
-                  if (error) setError(null);
-                }}
-                placeholder="e.g., Weekly Groceries"
-                placeholderTextColor={theme.textSecondary}
-                style={[
-                  styles.input,
-                  {
-                    backgroundColor: theme.inputBg,
-                    color: theme.text,
-                    borderColor: theme.border,
-                  },
-                ]}
-                accessibilityLabel="Edit checklist name"
-              />
-            </View>
+            <ScrollView
+              style={styles.scrollArea}
+              contentContainerStyle={styles.scrollContent}
+              nestedScrollEnabled
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator>
+              <View style={styles.fieldGroup}>
+                <Text style={[styles.label, { color: theme.textSecondary }]}>Checklist Name</Text>
+                <TextInput
+                  value={title}
+                  onChangeText={(value) => {
+                    setTitle(value);
+                    if (error) setError(null);
+                  }}
+                  placeholder="e.g., Weekly Groceries"
+                  placeholderTextColor={theme.textSecondary}
+                  style={[
+                    styles.input,
+                    {
+                      backgroundColor: theme.inputBg,
+                      color: theme.text,
+                      borderColor: theme.border,
+                    },
+                  ]}
+                  accessibilityLabel="Edit checklist name"
+                />
+              </View>
 
-            <View style={styles.fieldGroup}>
-              <Text style={[styles.label, { color: theme.textSecondary }]}>Overall Budget</Text>
-              <TextInput
-                value={budgetText}
-                onChangeText={(value) => {
-                  setBudgetText(value);
-                  if (error) setError(null);
-                }}
-                placeholder="e.g., 1000"
-                placeholderTextColor={theme.textSecondary}
-                keyboardType="decimal-pad"
-                style={[
-                  styles.input,
-                  {
-                    backgroundColor: theme.inputBg,
-                    color: theme.text,
-                    borderColor: theme.border,
-                  },
-                ]}
-                accessibilityLabel="Edit overall budget"
-              />
-            </View>
+              <View style={styles.fieldGroup}>
+                <Text style={[styles.label, { color: theme.textSecondary }]}>Overall Budget</Text>
+                <TextInput
+                  value={budgetText}
+                  onChangeText={(value) => {
+                    setBudgetText(value);
+                    if (error) setError(null);
+                  }}
+                  placeholder="e.g., 1000"
+                  placeholderTextColor={theme.textSecondary}
+                  keyboardType="decimal-pad"
+                  style={[
+                    styles.input,
+                    {
+                      backgroundColor: theme.inputBg,
+                      color: theme.text,
+                      borderColor: theme.border,
+                    },
+                  ]}
+                  accessibilityLabel="Edit overall budget"
+                />
+              </View>
 
-            <View style={styles.fieldGroup}>
-              <Text style={[styles.label, { color: theme.textSecondary }]}>Payment Through</Text>
-              <PaymentModeSelector value={paymentMethod} onChange={setPaymentMethod} />
-            </View>
+              <View style={styles.fieldGroup}>
+                <Text style={[styles.label, { color: theme.textSecondary }]}>Payment Through</Text>
+                <PaymentModeSelector value={paymentMethod} onChange={setPaymentMethod} />
+              </View>
 
-            {error ? <Text style={[styles.errorText, { color: theme.danger }]}>{error}</Text> : null}
+              {error ? <Text style={[styles.errorText, { color: theme.danger }]}>{error}</Text> : null}
 
-            <View style={styles.actionsRow}>
-              <Pressable
-                onPress={onClose}
-                style={({ pressed }) => [
-                  styles.button,
-                  { backgroundColor: theme.backgroundElement },
-                  pressed && styles.pressed,
-                ]}>
-                <Text style={[styles.buttonText, { color: theme.text }]}>Cancel</Text>
-              </Pressable>
+              <View style={styles.actionsRow}>
+                <Pressable
+                  onPress={onClose}
+                  style={({ pressed }) => [
+                    styles.button,
+                    { backgroundColor: theme.backgroundElement },
+                    pressed && styles.pressed,
+                  ]}>
+                  <Text style={[styles.buttonText, { color: theme.text }]}>Cancel</Text>
+                </Pressable>
 
-              <BlueGradientButton
-                onPress={handleSave}
-                height={44}
-                borderRadius={Radii.button}
-                style={styles.saveBtn}>
-                <Text style={[styles.buttonText, { color: theme.primaryText }]}>Save Details</Text>
-              </BlueGradientButton>
-            </View>
-          </Pressable>
-        </Pressable>
+                <BlueGradientButton
+                  onPress={handleSave}
+                  height={44}
+                  borderRadius={Radii.button}
+                  style={styles.saveBtn}>
+                  <Text style={[styles.buttonText, { color: theme.primaryText }]}>Save Details</Text>
+                </BlueGradientButton>
+              </View>
+            </ScrollView>
+          </View>
+        </View>
       </KeyboardAvoidingView>
     </Modal>
   );
@@ -193,9 +201,17 @@ const styles = StyleSheet.create({
   card: {
     width: '100%',
     maxWidth: 410,
+    maxHeight: '88%',
     borderRadius: Radii.modal,
     borderWidth: 1,
     padding: Spacing.four,
+    gap: 14,
+  },
+  scrollArea: {
+    flexGrow: 0,
+    flexShrink: 1,
+  },
+  scrollContent: {
     gap: 14,
   },
   headerRow: {

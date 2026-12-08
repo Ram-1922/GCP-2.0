@@ -93,6 +93,18 @@ export async function ensureBackendConnected(maxWaitMs = 9000): Promise<boolean>
   return false;
 }
 
+export class ApiError extends Error {
+  status?: number;
+  code?: string;
+
+  constructor(message: string, status?: number, code?: string) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+  }
+}
+
 function extractApiError(err: unknown): string {
   if (axios.isAxiosError(err)) {
     const axErr = err as AxiosError<{ error?: string }>;
@@ -107,6 +119,18 @@ function extractApiError(err: unknown): string {
   }
   if (err instanceof Error) return err.message;
   return 'Unexpected error occurred.';
+}
+
+function toApiError(err: unknown): ApiError {
+  if (err instanceof ApiError) return err;
+  if (axios.isAxiosError(err)) {
+    const axErr = err as AxiosError<{ error?: string }>;
+    return new ApiError(extractApiError(err), axErr.response?.status, axErr.code);
+  }
+  if (err instanceof Error) {
+    return new ApiError(err.message);
+  }
+  return new ApiError('Unexpected error occurred.');
 }
 
 async function probeHealthyBaseUrl(excludeUrl?: string): Promise<string | null> {
@@ -170,13 +194,13 @@ async function request<T>(
     return response.data;
   } catch (err) {
     if (!axios.isAxiosError(err) || err.response) {
-      throw new Error(extractApiError(err));
+      throw toApiError(err);
     }
 
     // Active base URL was unreachable; probe all candidates in parallel and retry once if found
     const discovered = await probeHealthyBaseUrl(activeBaseUrl);
     if (!discovered) {
-      throw new Error(extractApiError(err));
+      throw toApiError(err);
     }
 
     try {
@@ -191,7 +215,7 @@ async function request<T>(
       activeBaseUrl = discovered;
       return retryResponse.data;
     } catch (retryErr) {
-      throw new Error(extractApiError(retryErr));
+      throw toApiError(retryErr);
     }
   }
 }

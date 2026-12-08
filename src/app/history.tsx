@@ -551,6 +551,8 @@ export default function HistoryScreen() {
       {historyTab === 'calendar' ? (
         <ScrollView
           style={styles.foregroundList}
+          nestedScrollEnabled
+          showsVerticalScrollIndicator
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={[
             styles.listContent,
@@ -657,11 +659,13 @@ export default function HistoryScreen() {
           data={filteredCompletedChecklists}
           keyExtractor={checklistKeyExtractor}
           ListHeaderComponent={listHeader}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator
+          nestedScrollEnabled
           initialNumToRender={10}
           maxToRenderPerBatch={10}
           windowSize={7}
           updateCellsBatchingPeriod={50}
-          removeClippedSubviews={Platform.OS === 'android'}
           contentContainerStyle={[
             styles.listContent,
             {
@@ -699,11 +703,13 @@ export default function HistoryScreen() {
           data={filteredPurchasedItems}
           keyExtractor={purchasedItemKeyExtractor}
           ListHeaderComponent={listHeader}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator
+          nestedScrollEnabled
           initialNumToRender={12}
           maxToRenderPerBatch={12}
           windowSize={7}
           updateCellsBatchingPeriod={50}
-          removeClippedSubviews={Platform.OS === 'android'}
           contentContainerStyle={[
             styles.listContent,
             {

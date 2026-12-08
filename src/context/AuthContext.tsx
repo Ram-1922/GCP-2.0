@@ -10,6 +10,7 @@ import {
 } from 'react';
 
 import {
+  ApiError,
   ensureBackendConnected,
   fetchConnections,
   fetchCurrentUser,
@@ -154,10 +155,12 @@ export function AuthProvider({ children }: PropsWithChildren) {
         setBackendStatus('connecting');
         const [storedToken, cachedRaw] = await Promise.all([getAuthToken(), getCachedUser()]);
 
+        let hasOptimisticUser = false;
         if (cachedRaw && mounted && epoch === authEpochRef.current) {
           try {
             const parsedUser = JSON.parse(cachedRaw) as UserProfile;
             if (parsedUser?.id && storedToken) {
+              hasOptimisticUser = true;
               setUser(parsedUser);
               setToken(storedToken);
             }
@@ -175,7 +178,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
           return;
         }
 
-        try {
+        const verifySession = async () => {
           const [meRes, connRes] = await Promise.all([
             fetchCurrentUser(),
             fetchConnections().catch(() => null),
@@ -191,15 +194,37 @@ export function AuthProvider({ children }: PropsWithChildren) {
             setOutgoingConnections(connRes.outgoing);
             setAccessibleWorkspaces(connRes.accessibleWorkspaces);
           }
+        };
+
+        try {
+          await verifySession();
         } catch (err) {
           if (epoch !== authEpochRef.current) return;
-          // Only clear token if rejected as unauthorized; keep cached session if temporarily offline
-          const msg = err instanceof Error ? err.message.toLowerCase() : '';
-          if (
-            msg.includes('invalid or expired') ||
-            msg.includes('authentication required') ||
-            msg.includes('not found')
-          ) {
+          const isUnauthorized = err instanceof ApiError && err.status === 401;
+
+          // If cached user wasn't loaded and failure was transient (e.g. cold start / timeout), retry once
+          if (!isUnauthorized && !hasOptimisticUser) {
+            await new Promise((resolve) => setTimeout(resolve, 1400));
+            if (!mounted || epoch !== authEpochRef.current) return;
+            try {
+              await verifySession();
+              return;
+            } catch (retryErr) {
+              if (epoch !== authEpochRef.current) return;
+              if (retryErr instanceof ApiError && retryErr.status === 401) {
+                await clearAuthToken();
+                await clearCachedUser();
+                if (mounted && epoch === authEpochRef.current) {
+                  setToken(null);
+                  setUser(null);
+                }
+              }
+              return;
+            }
+          }
+
+          // Only clear stored session when the server explicitly rejects the 90-day JWT with HTTP 401
+          if (isUnauthorized) {
             await clearAuthToken();
             await clearCachedUser();
             if (mounted && epoch === authEpochRef.current) {

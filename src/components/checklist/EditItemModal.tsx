@@ -103,9 +103,9 @@ export function EditItemModal({ item, onClose, onSave }: EditItemModalProps) {
           styles.backdrop,
           Platform.OS === 'android' && keyboardHeight > 0 ? { paddingBottom: keyboardHeight } : null,
         ]}>
-        <Pressable style={styles.backdropDismiss} onPress={onClose}>
-          <Pressable
-            onPress={(e) => e.stopPropagation()}
+        <View style={styles.backdropDismiss}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+          <View
             style={[
               styles.card,
               IosShadow,
@@ -125,7 +125,9 @@ export function EditItemModal({ item, onClose, onSave }: EditItemModalProps) {
             </View>
 
             <ScrollView
-              showsVerticalScrollIndicator={false}
+              style={styles.scrollArea}
+              nestedScrollEnabled
+              showsVerticalScrollIndicator
               keyboardShouldPersistTaps="handled"
               contentContainerStyle={styles.scrollBody}>
 
@@ -280,8 +282,8 @@ export function EditItemModal({ item, onClose, onSave }: EditItemModalProps) {
               </BlueGradientButton>
             </View>
             </ScrollView>
-          </Pressable>
-        </Pressable>
+          </View>
+        </View>
       </KeyboardAvoidingView>
     </Modal>
   );
@@ -306,6 +308,10 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     padding: Spacing.four,
     gap: Spacing.three,
+  },
+  scrollArea: {
+    flexGrow: 0,
+    flexShrink: 1,
   },
   scrollBody: {
     gap: Spacing.three,

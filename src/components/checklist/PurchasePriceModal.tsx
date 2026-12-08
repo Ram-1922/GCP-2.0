@@ -4,6 +4,7 @@ import {
   Modal,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -78,9 +79,9 @@ export function PurchasePriceModal({
           styles.backdrop,
           Platform.OS === 'android' && keyboardHeight > 0 ? { paddingBottom: keyboardHeight } : null,
         ]}>
-        <Pressable style={styles.backdropDismiss} onPress={onClose}>
-          <Pressable
-            onPress={(e) => e.stopPropagation()}
+        <View style={styles.backdropDismiss}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+          <View
             style={[
               styles.card,
               IosShadow,
@@ -101,112 +102,119 @@ export function PurchasePriceModal({
               </Pressable>
             </View>
 
-            <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
-              {item.name}
-              {item.category ? ` (${item.category})` : ''} • Qty: {formatQuantity(item.quantity)}
-              {weightLabel}
-            </Text>
-
-            <View style={styles.fieldGroup}>
-              <Text style={[styles.label, { color: theme.textSecondary }]}>
-                Amount or In Bill
+            <ScrollView
+              style={styles.scrollArea}
+              contentContainerStyle={styles.scrollContent}
+              nestedScrollEnabled
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator>
+              <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
+                {item.name}
+                {item.category ? ` (${item.category})` : ''} • Qty: {formatQuantity(item.quantity)}
+                {weightLabel}
               </Text>
 
-              <View style={styles.priceInputRow}>
-                <TextInput
-                  value={priceText}
-                  onChangeText={(value) => {
-                    setPriceText(value);
-                    if (error) setError(null);
-                  }}
-                  placeholder={item.inBill ? 'In Bill (or enter amount)' : 'Enter amount'}
-                  placeholderTextColor={theme.textSecondary}
-                  keyboardType="decimal-pad"
-                  autoFocus={!item.inBill}
-                  returnKeyType="done"
-                  onSubmitEditing={handleConfirmAmount}
-                  style={[
-                    styles.input,
-                    {
-                      backgroundColor: theme.inputBg,
-                      color: theme.text,
-                      borderColor: error ? theme.danger : theme.border,
-                    },
-                  ]}
-                  accessibilityLabel="Purchase amount"
-                />
+              <View style={styles.fieldGroup}>
+                <Text style={[styles.label, { color: theme.textSecondary }]}>
+                  Amount or In Bill
+                </Text>
 
-                <Pressable
-                  onPress={handleSelectInBill}
-                  style={({ pressed }) => [
-                    styles.inBillButton,
-                    {
-                      backgroundColor: item.inBill ? theme.secondary : theme.secondaryBg,
-                      borderColor: theme.secondary,
-                    },
-                    pressed && styles.pressed,
-                  ]}
-                  accessibilityRole="button"
-                  accessibilityLabel="Mark item as In Bill">
-                  <Text
+                <View style={styles.priceInputRow}>
+                  <TextInput
+                    value={priceText}
+                    onChangeText={(value) => {
+                      setPriceText(value);
+                      if (error) setError(null);
+                    }}
+                    placeholder={item.inBill ? 'In Bill (or enter amount)' : 'Enter amount'}
+                    placeholderTextColor={theme.textSecondary}
+                    keyboardType="decimal-pad"
+                    autoFocus={!item.inBill}
+                    returnKeyType="done"
+                    onSubmitEditing={handleConfirmAmount}
                     style={[
-                      styles.inBillButtonText,
-                      { color: item.inBill ? theme.secondaryText : theme.secondary },
-                    ]}>
-                    In Bill
-                  </Text>
-                </Pressable>
+                      styles.input,
+                      {
+                        backgroundColor: theme.inputBg,
+                        color: theme.text,
+                        borderColor: error ? theme.danger : theme.border,
+                      },
+                    ]}
+                    accessibilityLabel="Purchase amount"
+                  />
+
+                  <Pressable
+                    onPress={handleSelectInBill}
+                    style={({ pressed }) => [
+                      styles.inBillButton,
+                      {
+                        backgroundColor: item.inBill ? theme.secondary : theme.secondaryBg,
+                        borderColor: theme.secondary,
+                      },
+                      pressed && styles.pressed,
+                    ]}
+                    accessibilityRole="button"
+                    accessibilityLabel="Mark item as In Bill">
+                    <Text
+                      style={[
+                        styles.inBillButtonText,
+                        { color: item.inBill ? theme.secondaryText : theme.secondary },
+                      ]}>
+                      In Bill
+                    </Text>
+                  </Pressable>
+                </View>
+
+                <Text style={[styles.helperHint, { color: theme.textSecondary }]}>
+                  {item.inBill
+                    ? 'Currently marked "In Bill". Enter an amount to switch, or tap In Bill to keep.'
+                    : 'Tap "In Bill" if the item price is combined into the category bill at Finish.'}
+                </Text>
+
+                {error ? <Text style={[styles.errorText, { color: theme.danger }]}>{error}</Text> : null}
               </View>
 
-              <Text style={[styles.helperHint, { color: theme.textSecondary }]}>
-                {item.inBill
-                  ? 'Currently marked "In Bill". Enter an amount to switch, or tap In Bill to keep.'
-                  : 'Tap "In Bill" if the item price is combined into the category bill at Finish.'}
-              </Text>
+              <View style={styles.actionsRow}>
+                <Pressable
+                  onPress={onClose}
+                  style={({ pressed }) => [
+                    styles.cancelButton,
+                    { backgroundColor: theme.backgroundElement, borderColor: theme.border },
+                    pressed && styles.pressed,
+                  ]}>
+                  <Text style={[styles.buttonText, { color: theme.text }]}>Cancel</Text>
+                </Pressable>
 
-              {error ? <Text style={[styles.errorText, { color: theme.danger }]}>{error}</Text> : null}
-            </View>
+                <BlueGradientButton
+                  onPress={handleConfirmAmount}
+                  height={44}
+                  borderRadius={Radii.button}
+                  style={styles.confirmBtn}>
+                  <Text style={[styles.buttonText, { color: theme.primaryText }]}>
+                    {item.isPurchased ? 'Save Amount' : 'Save Purchase'}
+                  </Text>
+                </BlueGradientButton>
+              </View>
 
-            <View style={styles.actionsRow}>
-              <Pressable
-                onPress={onClose}
-                style={({ pressed }) => [
-                  styles.cancelButton,
-                  { backgroundColor: theme.backgroundElement, borderColor: theme.border },
-                  pressed && styles.pressed,
-                ]}>
-                <Text style={[styles.buttonText, { color: theme.text }]}>Cancel</Text>
-              </Pressable>
-
-              <BlueGradientButton
-                onPress={handleConfirmAmount}
-                height={44}
-                borderRadius={Radii.button}
-                style={styles.confirmBtn}>
-                <Text style={[styles.buttonText, { color: theme.primaryText }]}>
-                  {item.isPurchased ? 'Save Amount' : 'Save Purchase'}
-                </Text>
-              </BlueGradientButton>
-            </View>
-
-            {item.isPurchased ? (
-              <Pressable
-                onPress={() => {
-                  onMarkUnpurchased(item.id);
-                  onClose();
-                }}
-                style={({ pressed }) => [
-                  styles.unpurchaseButton,
-                  { borderColor: theme.border, backgroundColor: theme.dangerBg },
-                  pressed && styles.pressed,
-                ]}>
-                <Text style={[styles.unpurchaseText, { color: theme.danger }]}>
-                  Mark as Not Purchased
-                </Text>
-              </Pressable>
-            ) : null}
-          </Pressable>
-        </Pressable>
+              {item.isPurchased ? (
+                <Pressable
+                  onPress={() => {
+                    onMarkUnpurchased(item.id);
+                    onClose();
+                  }}
+                  style={({ pressed }) => [
+                    styles.unpurchaseButton,
+                    { borderColor: theme.border, backgroundColor: theme.dangerBg },
+                    pressed && styles.pressed,
+                  ]}>
+                  <Text style={[styles.unpurchaseText, { color: theme.danger }]}>
+                    Mark as Not Purchased
+                  </Text>
+                </Pressable>
+              ) : null}
+            </ScrollView>
+          </View>
+        </View>
       </KeyboardAvoidingView>
     </Modal>
   );
@@ -226,9 +234,17 @@ const styles = StyleSheet.create({
   card: {
     width: '100%',
     maxWidth: 410,
+    maxHeight: '88%',
     borderRadius: Radii.modal,
     borderWidth: 1,
     padding: Spacing.four,
+    gap: Spacing.three,
+  },
+  scrollArea: {
+    flexGrow: 0,
+    flexShrink: 1,
+  },
+  scrollContent: {
     gap: Spacing.three,
   },
   headerRow: {

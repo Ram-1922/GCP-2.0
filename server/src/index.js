@@ -10,9 +10,7 @@ import { getMailTransportStatus } from './utils/mailer.js';
 
 const app = express();
 const PORT = Number(process.env.PORT || 4000);
-const MONGODB_URI =
-  process.env.MONGODB_URI ||
-  'mongodb+srv://srir42194_db_user:kirYKTEzHva3w4gk@cluster0.8xi9un2.mongodb.net/sk_purchase_app?retryWrites=true&w=majority';
+const MONGODB_URI = process.env.MONGODB_URI?.trim() || '';
 
 let lastDbError = null;
 let isConnecting = false;
@@ -75,6 +73,11 @@ app.get('/', (_req, res) => {
 async function ensureDatabaseConnected() {
   if (mongoose.connection.readyState === 1) {
     return true;
+  }
+  if (!MONGODB_URI) {
+    lastDbError = 'MONGODB_URI environment variable is not configured.';
+    console.error(lastDbError);
+    return false;
   }
   if (globalThis.__gcpMongoosePromise) {
     try {

@@ -284,6 +284,7 @@ export default function ChecklistScreen() {
       {activeLists.length > 1 ? (
         <ScrollView
           horizontal
+          nestedScrollEnabled
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.switcherRow}>
           {activeLists.map((list) => {
@@ -443,24 +444,26 @@ export default function ChecklistScreen() {
         </View>
 
         {payments.length > 0 ? (
-          <Pressable
-            onPress={() => setShowAddPaymentModal(true)}
-            style={({ pressed }) => [
+          <View
+            style={[
               styles.paymentsContributorsBox,
               { borderTopColor: theme.border },
-              pressed && styles.pressed,
             ]}>
-            <View style={styles.paymentsContribHeader}>
+            <Pressable
+              onPress={() => setShowAddPaymentModal(true)}
+              hitSlop={6}
+              style={({ pressed }) => [styles.paymentsContribHeader, pressed && styles.pressed]}>
               <Text style={[styles.paymentsContribTitle, { color: theme.textSecondary }]}>
                 PAYMENTS ADDED BY ({payments.length})
               </Text>
               <Text style={[styles.paymentsContribHint, { color: theme.primary }]}>
                 View all ›
               </Text>
-            </View>
+            </Pressable>
             <ScrollView
               horizontal
-              showsHorizontalScrollIndicator={false}
+              nestedScrollEnabled
+              showsHorizontalScrollIndicator
               contentContainerStyle={styles.paymentsContribRow}>
               {payments.map((entry) => (
                 <View
@@ -479,7 +482,7 @@ export default function ChecklistScreen() {
                 </View>
               ))}
             </ScrollView>
-          </Pressable>
+          </View>
         ) : null}
 
         {stats.totalKg > 0 ? (
@@ -567,11 +570,12 @@ export default function ChecklistScreen() {
         ListHeaderComponent={listHeader}
         ListEmptyComponent={emptyComponent}
         keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator
+        nestedScrollEnabled
         initialNumToRender={10}
         maxToRenderPerBatch={10}
         windowSize={7}
         updateCellsBatchingPeriod={50}
-        removeClippedSubviews={Platform.OS === 'android'}
         contentContainerStyle={[
           styles.listContent,
           {

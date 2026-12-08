@@ -617,11 +617,12 @@ export default function HomeScreen() {
         ListHeaderComponent={listHeader}
         ListEmptyComponent={emptyComponent}
         keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator
+        nestedScrollEnabled
         initialNumToRender={8}
         maxToRenderPerBatch={8}
         windowSize={7}
         updateCellsBatchingPeriod={50}
-        removeClippedSubviews={Platform.OS === 'android'}
         contentContainerStyle={[
           styles.listContent,
           {
