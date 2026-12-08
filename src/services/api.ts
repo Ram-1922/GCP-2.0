@@ -14,6 +14,8 @@ import {
 } from '@/types/checklist';
 import { getAuthToken } from '@/utils/token-storage';
 
+const DEPLOYED_API_URL = 'https://gcp-2-0-api.onrender.com';
+
 function buildCandidateBaseUrls(): string[] {
   const candidates: string[] = [];
   const envUrl = process.env.EXPO_PUBLIC_API_URL?.trim();
@@ -21,11 +23,13 @@ function buildCandidateBaseUrls(): string[] {
     candidates.push(envUrl.replace(/\/$/, ''));
   }
 
-  // Prefer 127.0.0.1 first when using adb reverse tcp:4000 tcp:4000 or web localhost
+  // Primary deployed backend on Render
+  candidates.push(DEPLOYED_API_URL);
+
+  // Local development fallbacks (adb reverse / Metro LAN / Android emulator)
   candidates.push('http://127.0.0.1:4000');
   candidates.push('http://localhost:4000');
 
-  // Auto-detect Metro host IP (e.g. 192.168.x.x:8081 -> 192.168.x.x:4000) for Wi-Fi Expo Go
   const hostUri =
     Constants.expoConfig?.hostUri ??
     (Constants as unknown as { manifest2?: { extra?: { expoGo?: { debuggerHost?: string } } } })
@@ -46,7 +50,7 @@ function buildCandidateBaseUrls(): string[] {
 }
 
 const BASE_URLS = buildCandidateBaseUrls();
-let activeBaseUrl = BASE_URLS[0] ?? 'http://127.0.0.1:4000';
+let activeBaseUrl = BASE_URLS[0] ?? DEPLOYED_API_URL;
 
 const httpClient = axios.create({
   headers: {
@@ -66,7 +70,7 @@ function extractApiError(err: unknown): string {
       return msg;
     }
     if (axErr.code === 'ECONNABORTED' || !axErr.response) {
-      return 'Unable to reach server on port 4000. Ensure the API server is running and USB (adb reverse tcp:4000 tcp:4000) or same Wi-Fi is connected.';
+      return 'Unable to reach the server. Please check your internet connection and try again.';
     }
     return axErr.message || 'Request failed.';
   }
@@ -84,7 +88,7 @@ async function probeHealthyBaseUrl(excludeUrl?: string): Promise<string | null> 
 
     for (const candidate of candidates) {
       httpClient
-        .get(`${candidate}/api/health`, { timeout: 2500 })
+        .get(`${candidate}/api/health`, { timeout: 6000 })
         .then((res) => {
           if (!settled && res.status >= 200 && res.status < 300) {
             settled = true;
@@ -121,7 +125,7 @@ async function request<T>(
     headers.Authorization = `Bearer ${token}`;
   }
 
-  const timeout = options?.timeoutMs ?? 15000;
+  const timeout = options?.timeoutMs ?? 30000;
 
   try {
     const response = await httpClient.request<T>({
