@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 
 import { Icon3D } from '@/components/ui/Icon3D';
+import { OtpCodeInput } from '@/components/ui/OtpCodeInput';
 import { FontFamily, IosShadow, Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
 import { useKeyboardInset } from '@/hooks/use-keyboard-inset';
@@ -79,7 +80,8 @@ export function EmailVerificationModal() {
   const handleVerifyOtp = async () => {
     setError(null);
     setStatusMsg(null);
-    if (!otpCode.trim()) {
+    const cleanedOtp = otpCode.replace(/\D/g, '');
+    if (cleanedOtp.length !== 6) {
       setError('Please enter the 6-digit email OTP.');
       return;
     }
@@ -88,7 +90,7 @@ export function EmailVerificationModal() {
     try {
       const res = await confirmEmailVerificationOtp({
         email: email.trim(),
-        otp: otpCode.trim(),
+        otp: cleanedOtp,
       });
       setUserProfile(res.user);
       setOtpSent(false);
@@ -212,21 +214,17 @@ export function EmailVerificationModal() {
               </Pressable>
             ) : (
               <View style={styles.otpVerifyCol}>
-                <TextInput
+                <Text style={[styles.label, { color: theme.textSecondary }]}>
+                  Enter 6-Digit Email OTP
+                </Text>
+                <OtpCodeInput
                   value={otpCode}
-                  onChangeText={setOtpCode}
-                  placeholder="Enter 6-digit Email OTP"
-                  placeholderTextColor={theme.textSecondary}
-                  keyboardType="number-pad"
-                  maxLength={6}
-                  style={[
-                    styles.input,
-                    {
-                      backgroundColor: theme.inputBg,
-                      color: theme.text,
-                      borderColor: theme.border,
-                    },
-                  ]}
+                  onChangeText={(code) => {
+                    setOtpCode(code);
+                    if (error) setError(null);
+                  }}
+                  editable={!loading}
+                  hasError={Boolean(error)}
                 />
                 {devOtp ? (
                   <Pressable

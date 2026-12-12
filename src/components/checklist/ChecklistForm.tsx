@@ -21,7 +21,7 @@ interface ChecklistFormProps {
 
 export function ChecklistForm({ onAdd }: ChecklistFormProps) {
   const theme = useTheme();
-  const { isCompact, cardPadding } = useResponsive();
+  const { isCompact, isTablet, cardPadding, horizontalPadding } = useResponsive();
   const [name, setName] = useState('');
   const [quantityText, setQuantityText] = useState('');
   const [weightText, setWeightText] = useState('');
@@ -60,7 +60,15 @@ export function ChecklistForm({ onAdd }: ChecklistFormProps) {
   };
 
   return (
-    <GlassCard style={[styles.container, { padding: cardPadding }]}>
+    <GlassCard
+      fullBleed={!isTablet}
+      style={[
+        styles.container,
+        {
+          paddingVertical: cardPadding,
+          paddingHorizontal: isTablet ? cardPadding : horizontalPadding,
+        },
+      ]}>
       <View style={styles.headerRow}>
         <Icon3D name="basket" size="sm" tone="terracotta" />
         <Text style={[styles.sectionTitle, { color: theme.text }]}>Add Product to Basket</Text>

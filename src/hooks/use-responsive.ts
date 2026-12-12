@@ -27,10 +27,10 @@ export function useResponsive(): ResponsiveLayout {
       isNarrow,
       isCompact,
       isTablet,
-      horizontalPadding: isCompact ? 12 : isTablet ? 24 : 16,
-      cardPadding: isCompact ? 14 : isTablet ? 22 : 18,
-      sectionGap: isCompact ? 14 : 18,
-      maxContentWidth: isTablet ? 860 : 800,
+      horizontalPadding: isCompact ? 12 : isTablet ? 20 : 14,
+      cardPadding: isCompact ? 14 : isTablet ? 20 : 16,
+      sectionGap: isCompact ? 12 : 16,
+      maxContentWidth: width,
     };
   }, [width, height]);
 }

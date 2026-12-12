@@ -273,6 +273,12 @@ router.post('/', async (req, res) => {
 
     const actor = toActorSnapshot(req.user);
     const clientId = String(req.body.id || `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
+
+    const existing = await ChecklistModel.findOne({ ownerId: access.ownerId, clientId });
+    if (existing) {
+      return res.status(200).json({ checklist: await enrichChecklistWithActors(existing) });
+    }
+
     const rawPayments = Array.isArray(req.body.payments) ? req.body.payments : [];
     const rawItems = Array.isArray(req.body.items) ? req.body.items : [];
 
@@ -421,6 +427,10 @@ router.post('/:id/payments', async (req, res) => {
       addedBy: toActorSnapshot(req.user),
     };
 
+    if (doc.payments.some((p) => p.id === entry.id)) {
+      return res.json({ checklist: await enrichChecklistWithActors(doc) });
+    }
+
     doc.payments.push(entry);
     doc.budget = Math.round((doc.budget + entry.amount) * 100) / 100;
     await doc.save();
@@ -468,6 +478,10 @@ router.post('/:id/items', async (req, res) => {
 
     if (!newItem.name) {
       return res.status(400).json({ error: 'Product name is required.' });
+    }
+
+    if (doc.items.some((i) => i.id === newItem.id)) {
+      return res.status(200).json({ checklist: await enrichChecklistWithActors(doc) });
     }
 
     doc.items.unshift(newItem);

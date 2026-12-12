@@ -19,16 +19,17 @@ import { useTheme } from '@/hooks/use-theme';
 interface AnimatedCardPressableProps extends Omit<PressableProps, 'style'> {
   style?: StyleProp<ViewStyle>;
   activeBorderColor?: string;
+  borderRadius?: number;
 }
 
 /**
- * Card press wrapper with smooth iOS spring scale and subtle ordinary-blue press tint,
- * avoiding Android green ripple or translucent opacity leaks.
+ * Card press wrapper with smooth iOS spring scale and subtle press tint.
  */
 export function AnimatedCardPressable({
   children,
   style,
   activeBorderColor,
+  borderRadius = 12,
   onPressIn,
   onPressOut,
   ...rest
@@ -45,12 +46,12 @@ export function AnimatedCardPressable({
     backgroundColor: interpolateColor(
       progress.value,
       [0, 1],
-      ['rgba(37, 99, 235, 0)', theme.primaryBg]
+      ['rgba(128, 128, 128, 0)', theme.primaryBg]
     ),
     borderColor: interpolateColor(
       progress.value,
       [0, 1],
-      ['rgba(37, 99, 235, 0)', activeBorderColor ?? theme.primary]
+      ['rgba(128, 128, 128, 0)', activeBorderColor ?? theme.primary]
     ),
   }));
 
@@ -73,7 +74,13 @@ export function AnimatedCardPressable({
         {children}
         <Animated.View
           pointerEvents="none"
-          style={[StyleSheet.absoluteFill, styles.pressOverlay, animatedHighlightStyle]}
+          style={[
+            StyleSheet.absoluteFill,
+            styles.pressOverlay,
+            { borderRadius },
+            borderRadius === 0 ? styles.flushOverlay : null,
+            animatedHighlightStyle,
+          ]}
         />
       </Pressable>
     </Animated.View>
@@ -82,7 +89,10 @@ export function AnimatedCardPressable({
 
 const styles = StyleSheet.create({
   pressOverlay: {
-    borderRadius: 12,
     borderWidth: 1.5,
+  },
+  flushOverlay: {
+    borderLeftWidth: 0,
+    borderRightWidth: 0,
   },
 });

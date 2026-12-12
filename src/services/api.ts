@@ -60,25 +60,62 @@ const httpClient = axios.create({
   },
 });
 
+export interface ApiTelemetryEvent {
+  ok: boolean;
+  latencyMs: number;
+  isNetworkError: boolean;
+}
+
+type ApiTelemetryListener = (event: ApiTelemetryEvent) => void;
+const telemetryListeners = new Set<ApiTelemetryListener>();
+
+export function registerApiTelemetryListener(listener: ApiTelemetryListener): () => void {
+  telemetryListeners.add(listener);
+  return () => {
+    telemetryListeners.delete(listener);
+  };
+}
+
+function emitTelemetry(event: ApiTelemetryEvent) {
+  for (const listener of telemetryListeners) {
+    try {
+      listener(event);
+    } catch {
+      // ignore listener errors
+    }
+  }
+}
+
 export function getActiveApiBaseUrl(): string {
   return activeBaseUrl;
 }
 
-export async function checkBackendHealth(timeoutMs = 5000): Promise<boolean> {
+export async function measureBackendHealth(
+  timeoutMs = 5000
+): Promise<{ ok: boolean; latencyMs: number }> {
+  const startedAt = Date.now();
   try {
     const res = await httpClient.get<{ ok?: boolean; dbConnected?: boolean }>(
       `${activeBaseUrl}/api/health`,
       { timeout: timeoutMs }
     );
+    const latencyMs = Date.now() - startedAt;
     if (res.status >= 200 && res.status < 300 && res.data?.ok) {
-      return res.data.dbConnected !== false;
+      const ok = res.data.dbConnected !== false;
+      return { ok, latencyMs };
     }
   } catch {
     // Fall through to probing candidates
   }
 
-  const discovered = await probeHealthyBaseUrl(activeBaseUrl);
-  return Boolean(discovered);
+  const discovered = await probeHealthyBaseUrl(activeBaseUrl, Math.min(timeoutMs, 4000));
+  const latencyMs = Date.now() - startedAt;
+  return { ok: Boolean(discovered), latencyMs };
+}
+
+export async function checkBackendHealth(timeoutMs = 5000): Promise<boolean> {
+  const result = await measureBackendHealth(timeoutMs);
+  return result.ok;
 }
 
 export async function ensureBackendConnected(maxWaitMs = 9000): Promise<boolean> {
@@ -103,6 +140,25 @@ export class ApiError extends Error {
     this.status = status;
     this.code = code;
   }
+}
+
+export function isNetworkFailureError(err: unknown): boolean {
+  if (err instanceof ApiError) {
+    if (!err.status) return true;
+    if (err.status === 502 || err.status === 503 || err.status === 504) return true;
+    return (
+      err.code === 'ECONNABORTED' ||
+      err.code === 'ERR_NETWORK' ||
+      err.code === 'ETIMEDOUT' ||
+      err.code === 'ECONNRESET'
+    );
+  }
+  if (axios.isAxiosError(err)) {
+    if (!err.response) return true;
+    const status = err.response.status;
+    return status === 502 || status === 503 || status === 504;
+  }
+  return false;
 }
 
 function extractApiError(err: unknown): string {
@@ -133,7 +189,10 @@ function toApiError(err: unknown): ApiError {
   return new ApiError('Unexpected error occurred.');
 }
 
-async function probeHealthyBaseUrl(excludeUrl?: string): Promise<string | null> {
+async function probeHealthyBaseUrl(
+  excludeUrl?: string,
+  timeoutMs = 5000
+): Promise<string | null> {
   const candidates = BASE_URLS.filter((u) => u !== excludeUrl);
   if (candidates.length === 0) return null;
 
@@ -143,7 +202,7 @@ async function probeHealthyBaseUrl(excludeUrl?: string): Promise<string | null> 
 
     for (const candidate of candidates) {
       httpClient
-        .get(`${candidate}/api/health`, { timeout: 6000 })
+        .get(`${candidate}/api/health`, { timeout: timeoutMs })
         .then((res) => {
           if (!settled && res.status >= 200 && res.status < 300) {
             settled = true;
@@ -180,7 +239,8 @@ async function request<T>(
     headers.Authorization = `Bearer ${token}`;
   }
 
-  const timeout = options?.timeoutMs ?? 30000;
+  const timeout = options?.timeoutMs ?? 20000;
+  const startedAt = Date.now();
 
   try {
     const response = await httpClient.request<T>({
@@ -191,16 +251,25 @@ async function request<T>(
       headers,
       timeout,
     });
+    emitTelemetry({ ok: true, latencyMs: Date.now() - startedAt, isNetworkError: false });
     return response.data;
   } catch (err) {
     if (!axios.isAxiosError(err) || err.response) {
-      throw toApiError(err);
+      const apiErr = toApiError(err);
+      emitTelemetry({
+        ok: false,
+        latencyMs: Date.now() - startedAt,
+        isNetworkError: isNetworkFailureError(apiErr),
+      });
+      throw apiErr;
     }
 
     // Active base URL was unreachable; probe all candidates in parallel and retry once if found
-    const discovered = await probeHealthyBaseUrl(activeBaseUrl);
+    const discovered = await probeHealthyBaseUrl(activeBaseUrl, 4000);
     if (!discovered) {
-      throw toApiError(err);
+      const apiErr = toApiError(err);
+      emitTelemetry({ ok: false, latencyMs: Date.now() - startedAt, isNetworkError: true });
+      throw apiErr;
     }
 
     try {
@@ -213,9 +282,16 @@ async function request<T>(
         timeout,
       });
       activeBaseUrl = discovered;
+      emitTelemetry({ ok: true, latencyMs: Date.now() - startedAt, isNetworkError: false });
       return retryResponse.data;
     } catch (retryErr) {
-      throw toApiError(retryErr);
+      const apiErr = toApiError(retryErr);
+      emitTelemetry({
+        ok: false,
+        latencyMs: Date.now() - startedAt,
+        isNetworkError: isNetworkFailureError(apiErr),
+      });
+      throw apiErr;
     }
   }
 }

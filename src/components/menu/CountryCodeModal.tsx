@@ -22,24 +22,103 @@ export interface CountryOption {
   code: string;
   name: string;
   flag: string;
+  minDigits: number;
+  maxDigits: number;
+  sample: string;
 }
 
 export const COUNTRY_CODES: readonly CountryOption[] = [
-  { code: '+91', name: 'India', flag: '🇮🇳' },
-  { code: '+1', name: 'United States / Canada', flag: '🇺🇸' },
-  { code: '+44', name: 'United Kingdom', flag: '🇬🇧' },
-  { code: '+971', name: 'United Arab Emirates', flag: '🇦🇪' },
-  { code: '+65', name: 'Singapore', flag: '🇸🇬' },
-  { code: '+60', name: 'Malaysia', flag: '🇲🇾' },
-  { code: '+966', name: 'Saudi Arabia', flag: '🇸🇦' },
-  { code: '+61', name: 'Australia', flag: '🇦🇺' },
-  { code: '+94', name: 'Sri Lanka', flag: '🇱🇰' },
-  { code: '+880', name: 'Bangladesh', flag: '🇧🇩' },
-  { code: '+977', name: 'Nepal', flag: '🇳🇵' },
-  { code: '+49', name: 'Germany', flag: '🇩🇪' },
-  { code: '+33', name: 'France', flag: '🇫🇷' },
-  { code: '+81', name: 'Japan', flag: '🇯🇵' },
+  { code: '+91', name: 'India', flag: '🇮🇳', minDigits: 10, maxDigits: 10, sample: '9876543210' },
+  { code: '+1', name: 'United States / Canada', flag: '🇺🇸', minDigits: 10, maxDigits: 10, sample: '2025550143' },
+  { code: '+44', name: 'United Kingdom', flag: '🇬🇧', minDigits: 10, maxDigits: 10, sample: '7911123456' },
+  { code: '+971', name: 'United Arab Emirates', flag: '🇦🇪', minDigits: 9, maxDigits: 9, sample: '501234567' },
+  { code: '+65', name: 'Singapore', flag: '🇸🇬', minDigits: 8, maxDigits: 8, sample: '81234567' },
+  { code: '+60', name: 'Malaysia', flag: '🇲🇾', minDigits: 9, maxDigits: 10, sample: '123456789' },
+  { code: '+966', name: 'Saudi Arabia', flag: '🇸🇦', minDigits: 9, maxDigits: 9, sample: '501234567' },
+  { code: '+61', name: 'Australia', flag: '🇦🇺', minDigits: 9, maxDigits: 9, sample: '412345678' },
+  { code: '+94', name: 'Sri Lanka', flag: '🇱🇰', minDigits: 9, maxDigits: 9, sample: '712345678' },
+  { code: '+880', name: 'Bangladesh', flag: '🇧🇩', minDigits: 10, maxDigits: 10, sample: '1712345678' },
+  { code: '+977', name: 'Nepal', flag: '🇳🇵', minDigits: 10, maxDigits: 10, sample: '9841234567' },
+  { code: '+49', name: 'Germany', flag: '🇩🇪', minDigits: 10, maxDigits: 11, sample: '15123456789' },
+  { code: '+33', name: 'France', flag: '🇫🇷', minDigits: 9, maxDigits: 9, sample: '612345678' },
+  { code: '+81', name: 'Japan', flag: '🇯🇵', minDigits: 10, maxDigits: 10, sample: '9012345678' },
 ] as const;
+
+export interface PhoneDigitRule {
+  code: string;
+  countryName: string;
+  minDigits: number;
+  maxDigits: number;
+  placeholder: string;
+  label: string;
+}
+
+export function normalizeCountryCodeValue(code: string): string {
+  const digits = code.replace(/\D/g, '');
+  return digits ? `+${digits}` : '+91';
+}
+
+export function getPhoneDigitRule(code: string): PhoneDigitRule {
+  const normalized = normalizeCountryCodeValue(code);
+  const match = COUNTRY_CODES.find((item) => item.code === normalized);
+  if (match) {
+    const label =
+      match.minDigits === match.maxDigits
+        ? `${match.minDigits} digits`
+        : `${match.minDigits}–${match.maxDigits} digits`;
+    return {
+      code: match.code,
+      countryName: match.name,
+      minDigits: match.minDigits,
+      maxDigits: match.maxDigits,
+      placeholder: match.sample,
+      label,
+    };
+  }
+  return {
+    code: normalized,
+    countryName: normalized,
+    minDigits: 7,
+    maxDigits: 15,
+    placeholder: 'Phone digits only',
+    label: '7–15 digits',
+  };
+}
+
+export function sanitizePhoneDigits(raw: string, countryCode: string): string {
+  const rule = getPhoneDigitRule(countryCode);
+  return raw.replace(/\D/g, '').slice(0, rule.maxDigits);
+}
+
+export function validatePhoneDigits(
+  raw: string,
+  countryCode: string
+): { valid: boolean; digits: string; error?: string } {
+  const rule = getPhoneDigitRule(countryCode);
+  const digits = raw.replace(/\D/g, '');
+
+  if (!digits) {
+    return {
+      valid: false,
+      digits,
+      error: `Please enter a ${rule.label} phone number for ${rule.countryName} (${rule.code}).`,
+    };
+  }
+
+  if (digits.length < rule.minDigits || digits.length > rule.maxDigits) {
+    const requirement =
+      rule.minDigits === rule.maxDigits
+        ? `exactly ${rule.minDigits} digits`
+        : `${rule.minDigits} to ${rule.maxDigits} digits`;
+    return {
+      valid: false,
+      digits,
+      error: `Phone number for ${rule.countryName} (${rule.code}) must be ${requirement}.`,
+    };
+  }
+
+  return { valid: true, digits };
+}
 
 export function getCountryFlag(code: string): string {
   const normalized = code.trim();
@@ -65,7 +144,7 @@ export function CountryCodeModal({
   const [customCode, setCustomCode] = useState('');
 
   const handleApplyCustom = () => {
-    const digits = customCode.replace(/\D/g, '');
+    const digits = customCode.replace(/\D/g, '').slice(0, 4);
     if (!digits) return;
     onSelect(`+${digits}`);
     setCustomCode('');
@@ -103,10 +182,11 @@ export function CountryCodeModal({
           <View style={styles.customRow}>
             <TextInput
               value={customCode}
-              onChangeText={setCustomCode}
+              onChangeText={(v) => setCustomCode(v.replace(/[^\d+]/g, ''))}
               placeholder="Custom code (e.g. +49)"
               placeholderTextColor={theme.textSecondary}
               keyboardType="phone-pad"
+              maxLength={5}
               style={[
                 styles.customInput,
                 {
@@ -137,6 +217,10 @@ export function CountryCodeModal({
             )}
             renderItem={({ item }) => {
               const isSelected = item.code === selectedCode;
+              const digitsLabel =
+                item.minDigits === item.maxDigits
+                  ? `${item.minDigits} digits`
+                  : `${item.minDigits}–${item.maxDigits} digits`;
               return (
                 <Pressable
                   onPress={() => {
@@ -149,9 +233,14 @@ export function CountryCodeModal({
                     pressed && styles.pressed,
                   ]}>
                   <Text style={styles.flag}>{item.flag}</Text>
-                  <Text style={[styles.countryName, { color: theme.text }]} numberOfLines={1}>
-                    {item.name}
-                  </Text>
+                  <View style={styles.countryInfo}>
+                    <Text style={[styles.countryName, { color: theme.text }]} numberOfLines={1}>
+                      {item.name}
+                    </Text>
+                    <Text style={[styles.digitHint, { color: theme.textSecondary }]}>
+                      {digitsLabel}
+                    </Text>
+                  </View>
                   <Text
                     style={[
                       styles.codeText,
@@ -236,17 +325,24 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    paddingVertical: 11,
+    paddingVertical: 10,
     paddingHorizontal: 10,
     borderRadius: Radii.inner,
   },
   flag: {
     fontSize: 18,
   },
-  countryName: {
+  countryInfo: {
     flex: 1,
+    gap: 1,
+  },
+  countryName: {
     fontFamily: FontFamily.semibold,
     fontSize: 14,
+  },
+  digitHint: {
+    fontFamily: FontFamily.medium,
+    fontSize: 11,
   },
   codeText: {
     fontFamily: FontFamily.bold,

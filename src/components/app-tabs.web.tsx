@@ -7,14 +7,14 @@ import {
   TabTriggerSlotProps,
   TabListProps,
 } from 'expo-router/ui';
-import { ImageBackground, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { Colors, FontFamily, IosShadow, MaxContentWidth, Radii, Spacing } from '@/constants/theme';
+import { FontFamily, IosShadow, Radii, Spacing } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
 
 import { MenuButton } from './menu/MenuButton';
 
 const APP_LOGO = require('@/assets/images/app-logo.png');
-const HOME_HEADER_BG = require('@/assets/images/home-header-bg.png');
 const HOME_ICON = require('@/assets/images/icons/home.png');
 const CHECKLIST_ICON = require('@/assets/images/icons/checklist.png');
 const HISTORY_ICON = require('@/assets/images/icons/history.png');
@@ -47,12 +47,17 @@ export function TabButton({
   ref: _ref,
   ...props
 }: TabTriggerSlotProps & { icon?: ImageSource }) {
+  const theme = useTheme();
+
   return (
     <Pressable {...props} style={({ pressed }) => pressed && styles.pressed}>
       <View
         style={[
           styles.tabButtonView,
-          isFocused ? styles.tabButtonActive : styles.tabButtonIdle,
+          {
+            backgroundColor: isFocused ? theme.tabBarActiveBg : theme.tabBarIdleBg,
+            borderColor: isFocused ? theme.tabBarActiveBorder : theme.tabBarIdleBorder,
+          },
         ]}>
         {icon ? (
           <View
@@ -67,7 +72,7 @@ export function TabButton({
           style={[
             styles.tabButtonText,
             {
-              color: isFocused ? '#FFFFFF' : 'rgba(226, 232, 240, 0.90)',
+              color: isFocused ? theme.tabBarActiveText : theme.tabBarText,
               fontFamily: isFocused ? FontFamily.bold : FontFamily.medium,
             },
           ]}>
@@ -79,31 +84,19 @@ export function TabButton({
 }
 
 export function CustomTabList(props: TabListProps) {
-  const colors = Colors.light;
+  const theme = useTheme();
 
   return (
     <View {...props} style={styles.tabListContainer}>
-      <ImageBackground
-        source={HOME_HEADER_BG}
-        resizeMode="cover"
+      <View
         style={[
           styles.innerContainer,
           IosShadow,
           {
-            backgroundColor: colors.tabBarBg,
-            borderColor: 'rgba(103, 232, 249, 0.36)',
+            backgroundColor: theme.tabBarBg,
+            borderBottomColor: theme.tabBarBorder,
           },
-        ]}
-        imageStyle={styles.innerBgImage}>
-        <View
-          pointerEvents="none"
-          style={[
-            styles.scrim,
-            {
-              backgroundColor: 'rgba(7, 24, 68, 0.24)',
-            },
-          ]}
-        />
+        ]}>
         <View style={styles.brandGroup}>
           <View style={styles.brandBadge}>
             <Image source={APP_LOGO} style={styles.brandLogo} contentFit="contain" />
@@ -115,7 +108,7 @@ export function CustomTabList(props: TabListProps) {
           {props.children}
           <MenuButton variant="hero" />
         </View>
-      </ImageBackground>
+      </View>
     </View>
   );
 }
@@ -123,37 +116,29 @@ export function CustomTabList(props: TabListProps) {
 const styles = StyleSheet.create({
   tabListContainer: {
     position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
     width: '100%',
-    paddingHorizontal: Spacing.three,
-    paddingTop: Spacing.two + 4,
-    justifyContent: 'center',
-    alignItems: 'center',
+    paddingHorizontal: 0,
+    paddingTop: 0,
     flexDirection: 'row',
     zIndex: 10,
   },
   innerContainer: {
+    width: '100%',
     paddingVertical: 8,
     paddingHorizontal: 14,
-    borderRadius: Radii.card,
-    borderWidth: 1,
+    borderRadius: 0,
+    borderWidth: 0,
+    borderBottomWidth: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     flexGrow: 1,
     gap: Spacing.two,
-    maxWidth: MaxContentWidth,
     overflow: 'hidden',
     position: 'relative',
-  },
-  innerBgImage: {
-    borderRadius: Radii.card,
-  },
-  scrim: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
   },
   brandGroup: {
     flexDirection: 'row',
@@ -194,14 +179,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 7,
   },
-  tabButtonActive: {
-    backgroundColor: 'rgba(8, 145, 178, 0.42)',
-    borderColor: 'rgba(103, 232, 249, 0.72)',
-  },
-  tabButtonIdle: {
-    backgroundColor: 'rgba(255, 255, 255, 0.12)',
-    borderColor: 'rgba(255, 255, 255, 0.22)',
-  },
   tabIconBadge: {
     width: 24,
     height: 24,
@@ -212,10 +189,10 @@ const styles = StyleSheet.create({
   },
   tabIconBadgeActive: {
     backgroundColor: '#FFFFFF',
-    borderColor: '#67E8F9',
+    borderColor: 'rgba(9, 9, 11, 0.14)',
   },
   tabIconBadgeIdle: {
-    backgroundColor: 'rgba(255, 255, 255, 0.94)',
+    backgroundColor: 'rgba(255, 255, 255, 0.92)',
     borderColor: 'rgba(255, 255, 255, 0.96)',
   },
   tabIconImage: {

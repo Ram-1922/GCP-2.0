@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   createContext,
   type PropsWithChildren,
@@ -9,16 +10,23 @@ import {
   useState,
 } from 'react';
 
+import { useNetwork } from '@/context/NetworkContext';
 import {
   ApiError,
+  configureConnection,
+  deleteConnection,
   ensureBackendConnected,
   fetchConnections,
   fetchCurrentUser,
+  isNetworkFailureError,
   updateUserProfile,
 } from '@/services/api';
+import { enqueueOfflineOp } from '@/services/offline-queue';
 import {
+  ChecklistAccessMode,
   ConnectionPermissions,
   ConnectionRecord,
+  ConnectionStatus,
   UserPreview,
   UserProfile,
 } from '@/types/checklist';
@@ -30,6 +38,8 @@ import {
   saveAuthToken,
   saveCachedUser,
 } from '@/utils/token-storage';
+
+const CONNECTIONS_CACHE_PREFIX = '@purchase_app/connections_cache_v1_';
 
 export type ActiveMenuModal =
   | 'edit-profile'
@@ -80,15 +90,63 @@ interface AuthContextValue {
     phoneNumber?: string;
     profilePhoto?: string | null;
   }) => Promise<UserProfile>;
+  saveConnectionConfig: (
+    connectionId: string,
+    payload: {
+      status?: ConnectionStatus;
+      checklistAccessMode?: ChecklistAccessMode;
+      allowedChecklistIds?: string[];
+      permissions?: ConnectionPermissions;
+    }
+  ) => Promise<{ queuedOffline: boolean }>;
+  removeConnection: (connectionId: string) => Promise<{ queuedOffline: boolean }>;
   refreshProfile: () => Promise<void>;
   refreshConnections: () => Promise<void>;
   switchWorkspace: (ownerId: string | null) => void;
   signOut: () => Promise<void>;
 }
 
+interface CachedConnectionsPayload {
+  incoming: ConnectionRecord[];
+  outgoing: ConnectionRecord[];
+  accessibleWorkspaces: ConnectionRecord[];
+}
+
+async function saveCachedConnections(userId: string, data: CachedConnectionsPayload): Promise<void> {
+  await AsyncStorage.setItem(`${CONNECTIONS_CACHE_PREFIX}${userId}`, JSON.stringify(data)).catch(
+    () => {}
+  );
+}
+
+async function loadCachedConnections(userId: string): Promise<CachedConnectionsPayload | null> {
+  try {
+    const raw = await AsyncStorage.getItem(`${CONNECTIONS_CACHE_PREFIX}${userId}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<CachedConnectionsPayload> | null;
+    if (!parsed || typeof parsed !== 'object') return null;
+    return {
+      incoming: Array.isArray(parsed.incoming) ? parsed.incoming : [],
+      outgoing: Array.isArray(parsed.outgoing) ? parsed.outgoing : [],
+      accessibleWorkspaces: Array.isArray(parsed.accessibleWorkspaces)
+        ? parsed.accessibleWorkspaces
+        : [],
+    };
+  } catch {
+    return null;
+  }
+}
+
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: PropsWithChildren) {
+  const {
+    isOffline,
+    networkStatus,
+    setQueueUserId,
+    registerSyncCompleteListener,
+    checkConnectionNow,
+  } = useNetwork();
+
   const [user, setUser] = useState<UserProfile | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [isAuthLoaded, setIsAuthLoaded] = useState(false);
@@ -104,15 +162,27 @@ export function AuthProvider({ children }: PropsWithChildren) {
 
   // Incremented on auth transitions so in-flight async calls from a previous account never overwrite current state.
   const authEpochRef = useRef(0);
+  const userRef = useRef<UserProfile | null>(null);
+  userRef.current = user;
+
+  // Keep NetworkContext synced with active user ID for offline queue processing
+  useEffect(() => {
+    setQueueUserId(user?.id ?? null);
+  }, [user?.id, setQueueUserId]);
 
   const refreshConnections = useCallback(async () => {
     const epoch = authEpochRef.current;
+    const currentUserId = userRef.current?.id;
     try {
       const res = await fetchConnections();
       if (epoch !== authEpochRef.current) return;
       setIncomingConnections(res.incoming);
       setOutgoingConnections(res.outgoing);
       setAccessibleWorkspaces(res.accessibleWorkspaces);
+
+      if (currentUserId) {
+        saveCachedConnections(currentUserId, res).catch(() => {});
+      }
 
       // If currently viewing a connector that was revoked or removed, fall back to Own
       setActiveWorkspaceOwnerId((currentOwner) => {
@@ -139,12 +209,35 @@ export function AuthProvider({ children }: PropsWithChildren) {
     }
   }, []);
 
+  useEffect(() => {
+    if (networkStatus === 'online' && user?.id && token) {
+      setBackendStatus('connected');
+    } else if (networkStatus === 'offline') {
+      setBackendStatus('offline');
+    }
+  }, [networkStatus, user?.id, token]);
+
+  useEffect(() => {
+    return registerSyncCompleteListener((result) => {
+      if (!userRef.current) return;
+      if (result.syncedProfile) {
+        refreshProfile();
+      }
+      if (result.syncedConnections) {
+        refreshConnections();
+      }
+    });
+  }, [registerSyncCompleteListener, refreshProfile, refreshConnections]);
+
   const retryBackendConnection = useCallback(async () => {
     setBackendStatus('connecting');
-    const connected = await ensureBackendConnected(12000);
+    const [connected] = await Promise.all([
+      ensureBackendConnected(12000),
+      checkConnectionNow(),
+    ]);
     setBackendStatus(connected ? 'connected' : 'offline');
     return connected;
-  }, []);
+  }, [checkConnectionNow]);
 
   useEffect(() => {
     let mounted = true;
@@ -156,16 +249,27 @@ export function AuthProvider({ children }: PropsWithChildren) {
         const [storedToken, cachedRaw] = await Promise.all([getAuthToken(), getCachedUser()]);
 
         let hasOptimisticUser = false;
+        let optimisticUserId: string | null = null;
         if (cachedRaw && mounted && epoch === authEpochRef.current) {
           try {
             const parsedUser = JSON.parse(cachedRaw) as UserProfile;
             if (parsedUser?.id && storedToken) {
               hasOptimisticUser = true;
+              optimisticUserId = parsedUser.id;
               setUser(parsedUser);
               setToken(storedToken);
             }
           } catch {
             // ignore corrupt cache
+          }
+        }
+
+        if (optimisticUserId && mounted && epoch === authEpochRef.current) {
+          const cachedConns = await loadCachedConnections(optimisticUserId);
+          if (cachedConns && mounted && epoch === authEpochRef.current) {
+            setIncomingConnections(cachedConns.incoming);
+            setOutgoingConnections(cachedConns.outgoing);
+            setAccessibleWorkspaces(cachedConns.accessibleWorkspaces);
           }
         }
 
@@ -175,6 +279,11 @@ export function AuthProvider({ children }: PropsWithChildren) {
         setBackendStatus(connected ? 'connected' : 'offline');
 
         if (!storedToken) {
+          return;
+        }
+
+        // If offline and we already restored cached user, let the app enter offline mode immediately.
+        if (!connected && hasOptimisticUser) {
           return;
         }
 
@@ -193,6 +302,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
             setIncomingConnections(connRes.incoming);
             setOutgoingConnections(connRes.outgoing);
             setAccessibleWorkspaces(connRes.accessibleWorkspaces);
+            saveCachedConnections(meRes.user.id, connRes).catch(() => {});
           }
         };
 
@@ -279,11 +389,155 @@ export function AuthProvider({ children }: PropsWithChildren) {
       phoneNumber?: string;
       profilePhoto?: string | null;
     }) => {
-      const res = await updateUserProfile(updates);
-      setUserProfile(res.user);
-      return res.user;
+      const prevUser = userRef.current;
+      if (!prevUser) {
+        const res = await updateUserProfile(updates);
+        setUserProfile(res.user);
+        return res.user;
+      }
+
+      const nextCountry = updates.countryCode ?? prevUser.countryCode;
+      const nextPhone = updates.phoneNumber ?? prevUser.phoneNumber;
+      const optimisticUser: UserProfile = {
+        ...prevUser,
+        name: updates.name ?? prevUser.name,
+        shopName: updates.shopName ?? prevUser.shopName,
+        email: updates.email ?? prevUser.email,
+        countryCode: nextCountry,
+        phoneNumber: nextPhone,
+        fullPhone: `${nextCountry}${nextPhone}`,
+        profilePhoto:
+          updates.profilePhoto !== undefined ? updates.profilePhoto : prevUser.profilePhoto,
+      };
+
+      setUserProfile(optimisticUser);
+
+      if (isOffline) {
+        await enqueueOfflineOp(prevUser.id, {
+          type: 'profile:update',
+          payload: updates,
+        });
+        return optimisticUser;
+      }
+
+      try {
+        const res = await updateUserProfile(updates);
+        setUserProfile(res.user);
+        return res.user;
+      } catch (err) {
+        if (isNetworkFailureError(err)) {
+          await enqueueOfflineOp(prevUser.id, {
+            type: 'profile:update',
+            payload: updates,
+          });
+          return optimisticUser;
+        }
+        setUserProfile(prevUser);
+        throw err;
+      }
     },
-    [setUserProfile]
+    [isOffline, setUserProfile]
+  );
+
+  const saveConnectionConfig = useCallback(
+    async (
+      connectionId: string,
+      payload: {
+        status?: ConnectionStatus;
+        checklistAccessMode?: ChecklistAccessMode;
+        allowedChecklistIds?: string[];
+        permissions?: ConnectionPermissions;
+      }
+    ): Promise<{ queuedOffline: boolean }> => {
+      const currentUser = userRef.current;
+      const applyOptimistic = (list: ConnectionRecord[]) =>
+        list.map((c) =>
+          c.id === connectionId
+            ? {
+                ...c,
+                status: payload.status ?? c.status,
+                checklistAccessMode: payload.checklistAccessMode ?? c.checklistAccessMode,
+                allowedChecklistIds: payload.allowedChecklistIds ?? c.allowedChecklistIds,
+                permissions: payload.permissions ?? c.permissions,
+                updatedAt: Date.now(),
+              }
+            : c
+        );
+
+      setIncomingConnections((prev) => {
+        const next = applyOptimistic(prev);
+        if (currentUser) {
+          saveCachedConnections(currentUser.id, {
+            incoming: next,
+            outgoing: outgoingConnections,
+            accessibleWorkspaces,
+          }).catch(() => {});
+        }
+        return next;
+      });
+
+      if (isOffline && currentUser) {
+        await enqueueOfflineOp(currentUser.id, {
+          type: 'connection:configure',
+          connectionId,
+          payload,
+        });
+        return { queuedOffline: true };
+      }
+
+      try {
+        await configureConnection(connectionId, payload);
+        await refreshConnections();
+        return { queuedOffline: false };
+      } catch (err) {
+        if (isNetworkFailureError(err) && currentUser) {
+          await enqueueOfflineOp(currentUser.id, {
+            type: 'connection:configure',
+            connectionId,
+            payload,
+          });
+          return { queuedOffline: true };
+        }
+        await refreshConnections();
+        throw err;
+      }
+    },
+    [isOffline, outgoingConnections, accessibleWorkspaces, refreshConnections]
+  );
+
+  const removeConnection = useCallback(
+    async (connectionId: string): Promise<{ queuedOffline: boolean }> => {
+      const currentUser = userRef.current;
+
+      setIncomingConnections((prev) => prev.filter((c) => c.id !== connectionId));
+      setOutgoingConnections((prev) => prev.filter((c) => c.id !== connectionId));
+      setAccessibleWorkspaces((prev) => prev.filter((c) => c.id !== connectionId));
+
+      if (isOffline && currentUser) {
+        await enqueueOfflineOp(currentUser.id, {
+          type: 'connection:delete',
+          connectionId,
+        });
+        return { queuedOffline: true };
+      }
+
+      try {
+        await deleteConnection(connectionId);
+        await refreshConnections();
+        return { queuedOffline: false };
+      } catch (err) {
+        if (isNetworkFailureError(err) && currentUser) {
+          await enqueueOfflineOp(currentUser.id, {
+            type: 'connection:delete',
+            connectionId,
+          });
+          return { queuedOffline: true };
+        }
+        await refreshConnections();
+        throw err;
+      }
+    },
+    [isOffline, refreshConnections]
   );
 
   const switchWorkspace = useCallback((ownerId: string | null) => {
@@ -381,6 +635,8 @@ export function AuthProvider({ children }: PropsWithChildren) {
       completeAuth,
       setUserProfile,
       updateProfile,
+      saveConnectionConfig,
+      removeConnection,
       refreshProfile,
       refreshConnections,
       switchWorkspace,
@@ -410,6 +666,8 @@ export function AuthProvider({ children }: PropsWithChildren) {
       completeAuth,
       setUserProfile,
       updateProfile,
+      saveConnectionConfig,
+      removeConnection,
       refreshProfile,
       refreshConnections,
       switchWorkspace,

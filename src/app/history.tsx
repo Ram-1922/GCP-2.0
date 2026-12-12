@@ -28,7 +28,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useChecklistContext } from '@/context/ChecklistContext';
 import { useKeyboardInset } from '@/hooks/use-keyboard-inset';
 import { useResponsive } from '@/hooks/use-responsive';
-import { useTheme } from '@/hooks/use-theme';
+import { useTheme, useThemeMode } from '@/hooks/use-theme';
 import { Checklist, ChecklistItem } from '@/types/checklist';
 import {
   formatDateTime,
@@ -55,12 +55,18 @@ const purchasedItemKeyExtractor = (entry: PurchasedItemEntry) => entry.key;
 const HistoryChecklistCard = memo(function HistoryChecklistCard({
   item,
   cardPadding,
+  edgePadding,
+  horizontalPadding,
   isCompact,
+  isTablet,
   onSelect,
 }: {
   item: Checklist;
   cardPadding: number;
+  edgePadding: number;
+  horizontalPadding: number;
   isCompact: boolean;
+  isTablet: boolean;
   onSelect: (checklist: Checklist) => void;
 }) {
   const theme = useTheme();
@@ -68,138 +74,161 @@ const HistoryChecklistCard = memo(function HistoryChecklistCard({
   const isOverBudget = stats.remainingAmount < 0;
 
   return (
-    <AnimatedCardPressable
-      onPress={() => onSelect(item)}
-      activeBorderColor={theme.primary}
-      style={[
-        styles.historyCard,
-        IosShadow,
-        { backgroundColor: theme.card, borderColor: theme.border, padding: cardPadding },
-      ]}>
-      <View style={styles.historyHeader}>
-        <View style={styles.historyTitleCol}>
-          <View style={styles.badgesRow}>
-            <PaymentModeBadge method={item.paymentMethod} compact />
-            <View style={[styles.pill, { backgroundColor: theme.successBg }]}>
-              <Text style={[styles.pillText, { color: theme.success }]}>Completed</Text>
+    <View style={[styles.rowWrap, { paddingHorizontal: edgePadding }]}>
+      <AnimatedCardPressable
+        onPress={() => onSelect(item)}
+        activeBorderColor={theme.primary}
+        borderRadius={isTablet ? Radii.card : 0}
+        style={[
+          styles.historyCard,
+          isTablet && IosShadow,
+          !isTablet && styles.flushCard,
+          {
+            backgroundColor: theme.card,
+            borderColor: theme.border,
+            paddingVertical: cardPadding,
+            paddingHorizontal: isTablet ? cardPadding : horizontalPadding,
+          },
+        ]}>
+        <View style={styles.historyHeader}>
+          <View style={styles.historyTitleCol}>
+            <View style={styles.badgesRow}>
+              <PaymentModeBadge method={item.paymentMethod} compact />
+              <View style={[styles.pill, { backgroundColor: theme.successBg }]}>
+                <Text style={[styles.pillText, { color: theme.success }]}>Completed</Text>
+              </View>
+            </View>
+
+            <Text style={[styles.historyTitle, { color: theme.text }]}>{item.title}</Text>
+
+            <View style={styles.historyCreatorRow}>
+              <ActorBadge actor={item.createdBy} prefix="Created by" />
+              <Text style={[styles.historyMeta, { color: theme.textSecondary }]}>
+                Finished {formatShortDate(item.completedAt ?? item.createdAt)} •{' '}
+                {stats.purchasedCount}/{stats.totalItems} bought
+                {stats.totalKg > 0 ? ` • ${formatWeightKg(stats.totalKg)}` : ''}
+              </Text>
             </View>
           </View>
 
-          <Text style={[styles.historyTitle, { color: theme.text }]}>{item.title}</Text>
+          <Text style={[styles.expandHint, { color: theme.primary }]}>Details ›</Text>
+        </View>
 
-          <View style={styles.historyCreatorRow}>
-            <ActorBadge actor={item.createdBy} prefix="Created by" />
-            <Text style={[styles.historyMeta, { color: theme.textSecondary }]}>
-              Finished {formatShortDate(item.completedAt ?? item.createdAt)} •{' '}
-              {stats.purchasedCount}/{stats.totalItems} bought
-              {stats.totalKg > 0 ? ` • ${formatWeightKg(stats.totalKg)}` : ''}
+        <View
+          style={[
+            styles.historyMetricsRow,
+            isCompact && styles.historyMetricsRowCompact,
+            { backgroundColor: theme.inputBg, borderColor: theme.border },
+          ]}>
+          <View style={[styles.historyMetricCell, isCompact && styles.historyMetricCellCompact]}>
+            <Text style={[styles.historyMetricLabel, { color: theme.textSecondary }]}>Budget</Text>
+            <Text style={[styles.historyMetricValue, { color: theme.text }]} numberOfLines={1}>
+              {formatPrice(stats.overallBudget)}
+            </Text>
+          </View>
+          {!isCompact ? (
+            <View style={[styles.historyMetricDivider, { backgroundColor: theme.border }]} />
+          ) : null}
+          <View style={[styles.historyMetricCell, isCompact && styles.historyMetricCellCompact]}>
+            <Text style={[styles.historyMetricLabel, { color: theme.textSecondary }]}>Spent</Text>
+            <Text style={[styles.historyMetricValue, { color: theme.primary }]} numberOfLines={1}>
+              {formatPrice(stats.totalSpent)}
+            </Text>
+          </View>
+          {!isCompact ? (
+            <View style={[styles.historyMetricDivider, { backgroundColor: theme.border }]} />
+          ) : null}
+          <View style={[styles.historyMetricCell, isCompact && styles.historyMetricCellCompact]}>
+            <Text style={[styles.historyMetricLabel, { color: theme.textSecondary }]}>
+              Remaining
+            </Text>
+            <Text
+              style={[
+                styles.historyMetricValue,
+                { color: isOverBudget ? theme.danger : theme.success },
+              ]}
+              numberOfLines={1}>
+              {formatPrice(stats.remainingAmount)}
             </Text>
           </View>
         </View>
-
-        <Text style={[styles.expandHint, { color: theme.primary }]}>Details ›</Text>
-      </View>
-
-      <View
-        style={[
-          styles.historyMetricsRow,
-          isCompact && styles.historyMetricsRowCompact,
-          { backgroundColor: theme.inputBg, borderColor: theme.border },
-        ]}>
-        <View style={[styles.historyMetricCell, isCompact && styles.historyMetricCellCompact]}>
-          <Text style={[styles.historyMetricLabel, { color: theme.textSecondary }]}>Budget</Text>
-          <Text style={[styles.historyMetricValue, { color: theme.text }]} numberOfLines={1}>
-            {formatPrice(stats.overallBudget)}
-          </Text>
-        </View>
-        {!isCompact ? (
-          <View style={[styles.historyMetricDivider, { backgroundColor: theme.border }]} />
-        ) : null}
-        <View style={[styles.historyMetricCell, isCompact && styles.historyMetricCellCompact]}>
-          <Text style={[styles.historyMetricLabel, { color: theme.textSecondary }]}>Spent</Text>
-          <Text style={[styles.historyMetricValue, { color: theme.primary }]} numberOfLines={1}>
-            {formatPrice(stats.totalSpent)}
-          </Text>
-        </View>
-        {!isCompact ? (
-          <View style={[styles.historyMetricDivider, { backgroundColor: theme.border }]} />
-        ) : null}
-        <View style={[styles.historyMetricCell, isCompact && styles.historyMetricCellCompact]}>
-          <Text style={[styles.historyMetricLabel, { color: theme.textSecondary }]}>
-            Remaining
-          </Text>
-          <Text
-            style={[
-              styles.historyMetricValue,
-              { color: isOverBudget ? theme.danger : theme.success },
-            ]}
-            numberOfLines={1}>
-            {formatPrice(stats.remainingAmount)}
-          </Text>
-        </View>
-      </View>
-    </AnimatedCardPressable>
+      </AnimatedCardPressable>
+    </View>
   );
 });
 
 const HistoryPurchasedItemRow = memo(function HistoryPurchasedItemRow({
   entry,
   cardPadding,
+  edgePadding,
+  horizontalPadding,
+  isTablet,
 }: {
   entry: PurchasedItemEntry;
   cardPadding: number;
+  edgePadding: number;
+  horizontalPadding: number;
+  isTablet: boolean;
 }) {
   const theme = useTheme();
   const weightLabel = formatItemWeight(entry.item);
 
   return (
-    <View
-      style={[
-        styles.itemLogCard,
-        IosShadow,
-        { backgroundColor: theme.card, borderColor: theme.border, padding: cardPadding },
-      ]}>
-      <View style={styles.itemLogLeft}>
-        <View style={styles.itemLogTopLine}>
-          <Text style={[styles.itemLogName, { color: theme.text }]}>{entry.item.name}</Text>
-          {entry.item.category ? (
-            <View style={[styles.pill, { backgroundColor: theme.secondaryBg }]}>
-              <Text style={[styles.pillText, { color: theme.secondary }]}>
-                {entry.item.category}
-              </Text>
-            </View>
-          ) : null}
-        </View>
-        <Text style={[styles.itemLogMeta, { color: theme.textSecondary }]}>
-          {entry.checklistTitle} • Qty: {formatQuantity(entry.item.quantity)}
-          {weightLabel ? ` • ${weightLabel}` : ''}
-        </Text>
-        <View style={styles.itemLogFooterRow}>
-          <ActorBadge actor={entry.item.addedBy} prefix="Added by" />
-          <Text style={[styles.itemLogDate, { color: theme.textSecondary }]}>
-            {formatDateTime(entry.item.purchasedAt ?? entry.item.createdAt)}
-          </Text>
-        </View>
-      </View>
-
+    <View style={[styles.rowWrap, { paddingHorizontal: edgePadding }]}>
       <View
         style={[
-          styles.priceTag,
+          styles.itemLogCard,
+          isTablet && IosShadow,
+          !isTablet && styles.flushCard,
           {
-            backgroundColor: entry.item.inBill ? theme.secondaryBg : theme.successBg,
+            backgroundColor: theme.card,
+            borderColor: theme.border,
+            paddingVertical: cardPadding,
+            paddingHorizontal: isTablet ? cardPadding : horizontalPadding,
           },
         ]}>
-        <Text
+        <View style={styles.itemLogLeft}>
+          <View style={styles.itemLogTopLine}>
+            <Text style={[styles.itemLogName, { color: theme.text }]}>{entry.item.name}</Text>
+            {entry.item.category ? (
+              <View style={[styles.pill, { backgroundColor: theme.secondaryBg }]}>
+                <Text style={[styles.pillText, { color: theme.secondary }]}>
+                  {entry.item.category}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+          <Text style={[styles.itemLogMeta, { color: theme.textSecondary }]}>
+            {entry.checklistTitle} • Qty: {formatQuantity(entry.item.quantity)}
+            {weightLabel ? ` • ${weightLabel}` : ''}
+          </Text>
+          <View style={styles.itemLogFooterRow}>
+            <ActorBadge actor={entry.item.addedBy} prefix="Added by" />
+            <Text style={[styles.itemLogDate, { color: theme.textSecondary }]}>
+              {formatDateTime(entry.item.purchasedAt ?? entry.item.createdAt)}
+            </Text>
+          </View>
+        </View>
+
+        <View
           style={[
-            styles.priceTagText,
-            { color: entry.item.inBill ? theme.secondary : theme.success },
+            styles.priceTag,
+            {
+              backgroundColor: entry.item.inBill ? theme.secondaryBg : theme.successBg,
+            },
           ]}>
-          {entry.item.inBill
-            ? 'In Bill'
-            : entry.item.price !== null
-              ? formatPrice(entry.item.price)
-              : '0.00'}
-        </Text>
+          <Text
+            style={[
+              styles.priceTagText,
+              { color: entry.item.inBill ? theme.secondary : theme.success },
+            ]}>
+            {entry.item.inBill
+              ? 'In Bill'
+              : entry.item.price !== null
+                ? formatPrice(entry.item.price)
+                : '0.00'}
+          </Text>
+        </View>
       </View>
     </View>
   );
@@ -207,9 +236,11 @@ const HistoryPurchasedItemRow = memo(function HistoryPurchasedItemRow({
 
 export default function HistoryScreen() {
   const theme = useTheme();
+  const { isDark } = useThemeMode();
   const safeAreaInsets = useSafeAreaInsets();
   const keyboardHeight = useKeyboardInset();
-  const { isCompact, isNarrow, horizontalPadding, cardPadding, maxContentWidth } = useResponsive();
+  const { isCompact, isNarrow, isTablet, horizontalPadding, cardPadding } = useResponsive();
+  const edgePadding = isTablet ? horizontalPadding : 0;
   const { isViewingConnector, activePermissions, switchWorkspace } = useAuth();
   const { checklists, isLoaded } = useChecklistContext();
 
@@ -284,55 +315,92 @@ export default function HistoryScreen() {
       <HistoryChecklistCard
         item={item}
         cardPadding={cardPadding}
+        edgePadding={edgePadding}
+        horizontalPadding={horizontalPadding}
         isCompact={isCompact}
+        isTablet={isTablet}
         onSelect={setSelectedDetailChecklist}
       />
     ),
-    [cardPadding, isCompact]
+    [cardPadding, edgePadding, horizontalPadding, isCompact, isTablet]
   );
 
   const renderPurchasedItem = useCallback(
     ({ item: entry }: { item: PurchasedItemEntry }) => (
-      <HistoryPurchasedItemRow entry={entry} cardPadding={cardPadding} />
+      <HistoryPurchasedItemRow
+        entry={entry}
+        cardPadding={cardPadding}
+        edgePadding={edgePadding}
+        horizontalPadding={horizontalPadding}
+        isTablet={isTablet}
+      />
     ),
-    [cardPadding]
+    [cardPadding, edgePadding, horizontalPadding, isTablet]
   );
 
   const topPadding =
-    Platform.OS === 'web' ? Spacing.six + Spacing.three : safeAreaInsets.top + Spacing.three;
+    Platform.OS === 'web' ? 68 : safeAreaInsets.top + Spacing.two;
   const bottomPadding =
     Platform.OS === 'android' && keyboardHeight > 0
       ? Spacing.three
       : safeAreaInsets.bottom + BottomTabInset + Spacing.four;
 
-  const listHeader = (
-    <View style={styles.headerContent}>
-      <View style={styles.titleBlock}>
-        <View style={styles.titleTopRow}>
-          <View style={styles.titleLeftCol}>
-            <View
-              style={[
-                styles.eyebrowPill,
-                { backgroundColor: theme.secondaryBg, borderColor: theme.secondaryBorder },
-              ]}>
-              <View style={[styles.eyebrowDot, { backgroundColor: theme.secondary }]} />
-              <Text style={[styles.eyebrowText, { color: theme.secondary }]}>
-                HISTORY & ANALYTICS
-              </Text>
-            </View>
-            <Text style={[styles.screenTitle, isCompact && styles.screenTitleCompact, { color: theme.text }]}>
-              Purchase History
+  const renderTopHeader = () => (
+    <View
+      style={[
+        styles.topHeaderBar,
+        {
+          backgroundColor: theme.heroSurface,
+          paddingTop: topPadding,
+          paddingHorizontal: horizontalPadding,
+        },
+      ]}>
+      <View style={styles.titleTopRow}>
+        <View style={styles.titleLeftCol}>
+          <View
+            style={[
+              styles.eyebrowPill,
+              {
+                backgroundColor: theme.heroGlassPillBg,
+                borderColor: theme.heroGlassPillBorder,
+              },
+            ]}>
+            <View style={[styles.eyebrowDot, { backgroundColor: theme.heroOnSurface }]} />
+            <Text style={[styles.eyebrowText, { color: theme.heroOnSurface }]}>
+              HISTORY & ANALYTICS
             </Text>
           </View>
-          <MenuButton />
+          <Text
+            style={[
+              styles.screenTitle,
+              isCompact && styles.screenTitleCompact,
+              { color: theme.heroOnSurface },
+            ]}>
+            Purchase History
+          </Text>
+          <Text style={[styles.heroSubtext, { color: theme.heroOnSurfaceMuted }]}>
+            Calendar, completed trips, and purchased item logs
+          </Text>
         </View>
+        <MenuButton variant="hero" />
+      </View>
+    </View>
+  );
+
+  const listHeader = (
+    <View style={styles.headerContent}>
+      {renderTopHeader()}
+
+      <View style={[styles.bodyHeaderWrap, { paddingHorizontal: edgePadding }]}>
         <View
           style={[
             styles.descCallout,
+            !isTablet && styles.flushCard,
             {
               backgroundColor: theme.card,
               borderColor: theme.border,
-              borderLeftColor: theme.secondary,
+              borderLeftColor: isDark ? 'rgba(255, 255, 255, 0.28)' : theme.secondary,
+              paddingHorizontal: horizontalPadding,
             },
           ]}>
           <Text style={[styles.screenSubtitle, { color: theme.textSecondary }]}>
@@ -340,181 +408,191 @@ export default function HistoryScreen() {
             items, contributors, payments, and remaining balance.
           </Text>
         </View>
-      </View>
 
-      <WorkspaceBanner />
+        <WorkspaceBanner />
 
-      <GlassCard style={[styles.summaryCard, isCompact && styles.summaryCardCompact]}>
-        <View style={[styles.summaryItem, isCompact && styles.summaryItemCompact]}>
-          <Text style={[styles.summaryLabel, { color: theme.secondary }]}>Trips Done</Text>
-          <Text style={[styles.summaryValue, { color: theme.secondary }]}>
-            {totals.completedTrips}
-          </Text>
-        </View>
-        {!isCompact ? <View style={[styles.summaryDivider, { backgroundColor: theme.border }]} /> : null}
-        <View style={[styles.summaryItem, isCompact && styles.summaryItemCompact]}>
-          <Text style={[styles.summaryLabel, { color: theme.textSecondary }]}>Items Bought</Text>
-          <Text style={[styles.summaryValue, { color: theme.success }]}>
-            {totals.itemsPurchased}
-          </Text>
-        </View>
-        {!isCompact ? <View style={[styles.summaryDivider, { backgroundColor: theme.border }]} /> : null}
-        <View style={[styles.summaryItem, isCompact && styles.summaryItemFullCompact]}>
-          <Text style={[styles.summaryLabel, { color: theme.textSecondary }]}>Total Spend</Text>
-          <Text style={[styles.summaryValue, { color: theme.primary }]} numberOfLines={1}>
-            {formatPrice(totals.totalSpent)}
-          </Text>
-        </View>
-      </GlassCard>
-
-      <View
-        style={[
-          styles.segmentedControl,
-          {
-            backgroundColor: theme.backgroundElement,
-            borderColor: theme.border,
-          },
-        ]}>
-        <Pressable
-          onPress={() => setHistoryTab('calendar')}
+        <GlassCard
+          fullBleed={!isTablet}
           style={[
-            styles.segmentBtn,
-            historyTab === 'calendar' && { backgroundColor: theme.card },
+            styles.summaryCard,
+            isCompact && styles.summaryCardCompact,
+            { paddingHorizontal: isTablet ? 12 : horizontalPadding },
           ]}>
-          <Text
-            style={[
-              styles.segmentText,
-              isNarrow && styles.segmentTextNarrow,
-              {
-                color: historyTab === 'calendar' ? theme.primary : theme.textSecondary,
-                fontFamily: historyTab === 'calendar' ? FontFamily.bold : FontFamily.medium,
-              },
-            ]}
-            numberOfLines={1}>
-            Calendar
-          </Text>
-        </Pressable>
+          <View style={[styles.summaryItem, isCompact && styles.summaryItemCompact]}>
+            <Text style={[styles.summaryLabel, { color: theme.secondary }]}>Trips Done</Text>
+            <Text style={[styles.summaryValue, { color: theme.secondary }]}>
+              {totals.completedTrips}
+            </Text>
+          </View>
+          {!isCompact ? (
+            <View style={[styles.summaryDivider, { backgroundColor: theme.border }]} />
+          ) : null}
+          <View style={[styles.summaryItem, isCompact && styles.summaryItemCompact]}>
+            <Text style={[styles.summaryLabel, { color: theme.textSecondary }]}>Items Bought</Text>
+            <Text style={[styles.summaryValue, { color: theme.success }]}>
+              {totals.itemsPurchased}
+            </Text>
+          </View>
+          {!isCompact ? (
+            <View style={[styles.summaryDivider, { backgroundColor: theme.border }]} />
+          ) : null}
+          <View style={[styles.summaryItem, isCompact && styles.summaryItemFullCompact]}>
+            <Text style={[styles.summaryLabel, { color: theme.textSecondary }]}>Total Spend</Text>
+            <Text style={[styles.summaryValue, { color: theme.primary }]} numberOfLines={1}>
+              {formatPrice(totals.totalSpent)}
+            </Text>
+          </View>
+        </GlassCard>
 
-        <Pressable
-          onPress={() => setHistoryTab('checklists')}
+        <View
           style={[
-            styles.segmentBtn,
-            historyTab === 'checklists' && { backgroundColor: theme.card },
+            styles.segmentedControl,
+            !isTablet && styles.flushCard,
+            {
+              backgroundColor: isDark ? theme.inputBg : theme.backgroundElement,
+              borderColor: theme.border,
+              paddingHorizontal: isTablet ? 4 : horizontalPadding,
+            },
           ]}>
-          <Text
-            style={[
-              styles.segmentText,
-              isNarrow && styles.segmentTextNarrow,
-              {
-                color: historyTab === 'checklists' ? theme.primary : theme.textSecondary,
-                fontFamily: historyTab === 'checklists' ? FontFamily.bold : FontFamily.medium,
-              },
-            ]}
-            numberOfLines={1}>
-            {isNarrow
-              ? `Done (${completedChecklists.length})`
-              : `Completed (${completedChecklists.length})`}
-          </Text>
-        </Pressable>
-
-        <Pressable
-          onPress={() => setHistoryTab('items')}
-          style={[
-            styles.segmentBtn,
-            historyTab === 'items' && { backgroundColor: theme.card },
-          ]}>
-          <Text
-            style={[
-              styles.segmentText,
-              isNarrow && styles.segmentTextNarrow,
-              {
-                color: historyTab === 'items' ? theme.secondary : theme.textSecondary,
-                fontFamily: historyTab === 'items' ? FontFamily.bold : FontFamily.medium,
-              },
-            ]}
-            numberOfLines={1}>
-            Items ({purchasedItemsLog.length})
-          </Text>
-        </Pressable>
-      </View>
-
-      <View
-        style={[
-          styles.searchBox,
-          {
-            backgroundColor: theme.card,
-            borderColor: theme.border,
-          },
-        ]}>
-        <Icon3D name="search" size="xs" tone="stone" />
-        <TextInput
-          value={searchQuery}
-          onChangeText={setSearchQuery}
-          placeholder="Search checklist by name..."
-          placeholderTextColor={theme.textSecondary}
-          style={[styles.searchInput, { color: theme.text }]}
-          accessibilityLabel="Search checklist by name"
-        />
-        {searchQuery.length > 0 ? (
           <Pressable
-            onPress={() => setSearchQuery('')}
-            hitSlop={8}
-            accessibilityLabel="Clear search">
-            <Icon3D name="close" size="xs" tone="stone" />
+            onPress={() => setHistoryTab('calendar')}
+            style={[
+              styles.segmentBtn,
+              historyTab === 'calendar' && {
+                backgroundColor: isDark ? theme.backgroundElement : theme.card,
+                borderColor: isDark ? 'rgba(255, 255, 255, 0.16)' : 'transparent',
+                borderWidth: isDark ? 1 : 0,
+              },
+            ]}>
+            <Text
+              style={[
+                styles.segmentText,
+                isNarrow && styles.segmentTextNarrow,
+                {
+                  color: historyTab === 'calendar' ? theme.primary : theme.textSecondary,
+                  fontFamily: historyTab === 'calendar' ? FontFamily.bold : FontFamily.medium,
+                },
+              ]}
+              numberOfLines={1}>
+              Calendar
+            </Text>
           </Pressable>
-        ) : null}
+
+          <Pressable
+            onPress={() => setHistoryTab('checklists')}
+            style={[
+              styles.segmentBtn,
+              historyTab === 'checklists' && {
+                backgroundColor: isDark ? theme.backgroundElement : theme.card,
+                borderColor: isDark ? 'rgba(255, 255, 255, 0.16)' : 'transparent',
+                borderWidth: isDark ? 1 : 0,
+              },
+            ]}>
+            <Text
+              style={[
+                styles.segmentText,
+                isNarrow && styles.segmentTextNarrow,
+                {
+                  color: historyTab === 'checklists' ? theme.primary : theme.textSecondary,
+                  fontFamily: historyTab === 'checklists' ? FontFamily.bold : FontFamily.medium,
+                },
+              ]}
+              numberOfLines={1}>
+              {isNarrow
+                ? `Done (${completedChecklists.length})`
+                : `Completed (${completedChecklists.length})`}
+            </Text>
+          </Pressable>
+
+          <Pressable
+            onPress={() => setHistoryTab('items')}
+            style={[
+              styles.segmentBtn,
+              historyTab === 'items' && {
+                backgroundColor: isDark ? theme.backgroundElement : theme.card,
+                borderColor: isDark ? 'rgba(255, 255, 255, 0.16)' : 'transparent',
+                borderWidth: isDark ? 1 : 0,
+              },
+            ]}>
+            <Text
+              style={[
+                styles.segmentText,
+                isNarrow && styles.segmentTextNarrow,
+                {
+                  color: historyTab === 'items' ? theme.secondary : theme.textSecondary,
+                  fontFamily: historyTab === 'items' ? FontFamily.bold : FontFamily.medium,
+                },
+              ]}
+              numberOfLines={1}>
+              Items ({purchasedItemsLog.length})
+            </Text>
+          </Pressable>
+        </View>
+
+        <View
+          style={[
+            styles.searchBox,
+            !isTablet && styles.flushCard,
+            {
+              backgroundColor: theme.card,
+              borderColor: theme.border,
+              paddingHorizontal: horizontalPadding,
+            },
+          ]}>
+          <Icon3D name="search" size="xs" tone="stone" />
+          <TextInput
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            placeholder="Search checklist by name..."
+            placeholderTextColor={theme.textSecondary}
+            style={[styles.searchInput, { color: theme.text }]}
+            accessibilityLabel="Search checklist by name"
+          />
+          {searchQuery.length > 0 ? (
+            <Pressable
+              onPress={() => setSearchQuery('')}
+              hitSlop={8}
+              accessibilityLabel="Clear search">
+              <Icon3D name="close" size="xs" tone="stone" />
+            </Pressable>
+          ) : null}
+        </View>
       </View>
     </View>
   );
 
   if (!isLoaded) {
     return (
-      <View style={[styles.centeredScreen, { backgroundColor: theme.background }]}>
+      <View style={[styles.screen, { backgroundColor: theme.background }]}>
         <AmbientBackground />
-        <ActivityIndicator size="small" color={theme.primary} />
-        <Text style={[styles.emptySubtitle, { color: theme.textSecondary }]}>
-          Loading history...
-        </Text>
+        {renderTopHeader()}
+        <View style={[styles.fullCenterBody, { paddingBottom: bottomPadding }]}>
+          <ActivityIndicator size="small" color={theme.primary} />
+          <Text style={[styles.emptySubtitle, { color: theme.textSecondary }]}>
+            Loading history...
+          </Text>
+        </View>
       </View>
     );
   }
 
   if (!canViewHistory) {
     return (
-      <View
-        style={[
-          styles.screen,
-          {
-            backgroundColor: theme.background,
-            paddingTop: topPadding,
-            paddingBottom: bottomPadding,
-            paddingHorizontal: horizontalPadding,
-          },
-        ]}>
+      <View style={[styles.screen, { backgroundColor: theme.background }]}>
         <AmbientBackground />
-        <View style={[styles.restrictedWrap, { maxWidth: maxContentWidth }]}>
-          <View style={styles.titleTopRow}>
-            <View style={styles.titleLeftCol}>
-              <View
-                style={[
-                  styles.eyebrowPill,
-                  { backgroundColor: theme.secondaryBg, borderColor: theme.secondaryBorder },
-                ]}>
-                <View style={[styles.eyebrowDot, { backgroundColor: theme.secondary }]} />
-                <Text style={[styles.eyebrowText, { color: theme.secondary }]}>
-                  HISTORY & ANALYTICS
-                </Text>
-              </View>
-              <Text style={[styles.screenTitle, { color: theme.text }]}>Purchase History</Text>
-            </View>
-            <MenuButton />
-          </View>
+        {renderTopHeader()}
+        <View
+          style={[
+            styles.restrictedWrap,
+            {
+              backgroundColor: theme.card,
+              paddingHorizontal: 0,
+              paddingTop: Spacing.three,
+              paddingBottom: bottomPadding,
+            },
+          ]}>
           <WorkspaceBanner />
-          <View
-            style={[
-              styles.emptyCard,
-              { backgroundColor: theme.card, borderColor: theme.border },
-            ]}>
+          <View style={[styles.restrictedCenter, { paddingHorizontal: horizontalPadding }]}>
             <Icon3D name="lock" size="xl" tone="amber" />
             <Text style={[styles.emptyTitle, { color: theme.text }]}>
               History Access Restricted
@@ -557,101 +635,106 @@ export default function HistoryScreen() {
           contentContainerStyle={[
             styles.listContent,
             {
-              paddingTop: topPadding,
               paddingBottom: bottomPadding,
-              paddingHorizontal: horizontalPadding,
-              maxWidth: maxContentWidth,
             },
           ]}>
           {listHeader}
-          {searchQuery.trim().length > 0 ? (
-            <View
-              style={[
-                styles.searchResultsCard,
-                { backgroundColor: theme.card, borderColor: theme.border, padding: cardPadding },
-              ]}>
-              <View style={styles.searchResultsHeader}>
-                <Text style={[styles.searchResultsTitle, { color: theme.text }]}>
-                  Matching Checklists ({filteredCalendarChecklists.length})
-                </Text>
-                <Text style={[styles.searchResultsSub, { color: theme.textSecondary }]}>
-                  Tap any checklist to inspect items & payments
-                </Text>
-              </View>
-              {filteredCalendarChecklists.length === 0 ? (
-                <View
-                  style={[
-                    styles.searchEmptyBox,
-                    { backgroundColor: theme.inputBg, borderColor: theme.border },
-                  ]}>
-                  <Text style={[styles.emptySubtitle, { color: theme.textSecondary }]}>
-                    No checklists named "{searchQuery.trim()}" found.
+          <View style={[styles.calendarBodyWrap, { paddingHorizontal: edgePadding }]}>
+            {searchQuery.trim().length > 0 ? (
+              <View
+                style={[
+                  styles.searchResultsCard,
+                  !isTablet && styles.flushCard,
+                  {
+                    backgroundColor: theme.card,
+                    borderColor: theme.border,
+                    paddingVertical: cardPadding,
+                    paddingHorizontal: isTablet ? cardPadding : horizontalPadding,
+                  },
+                ]}>
+                <View style={styles.searchResultsHeader}>
+                  <Text style={[styles.searchResultsTitle, { color: theme.text }]}>
+                    Matching Checklists ({filteredCalendarChecklists.length})
+                  </Text>
+                  <Text style={[styles.searchResultsSub, { color: theme.textSecondary }]}>
+                    Tap any checklist to inspect items & payments
                   </Text>
                 </View>
-              ) : (
-                <View style={styles.searchResultsList}>
-                  {filteredCalendarChecklists.map((list) => {
-                    const stats = getChecklistStats(list);
-                    const isOverBudget = stats.remainingAmount < 0;
-                    return (
-                      <AnimatedCardPressable
-                        key={list.id}
-                        onPress={() => setSelectedDetailChecklist(list)}
-                        activeBorderColor={theme.primary}
-                        style={[
-                          styles.searchResultRow,
-                          { backgroundColor: theme.inputBg, borderColor: theme.border },
-                        ]}>
-                        <View style={styles.searchResultLeft}>
-                          <View style={styles.badgesRow}>
-                            <View
-                              style={[
-                                styles.pill,
-                                {
-                                  backgroundColor: list.isCompleted
-                                    ? theme.successBg
-                                    : theme.accentBg,
-                                },
-                              ]}>
-                              <Text
+                {filteredCalendarChecklists.length === 0 ? (
+                  <View
+                    style={[
+                      styles.searchEmptyBox,
+                      { backgroundColor: theme.inputBg, borderColor: theme.border },
+                    ]}>
+                    <Text style={[styles.emptySubtitle, { color: theme.textSecondary }]}>
+                      No checklists named "{searchQuery.trim()}" found.
+                    </Text>
+                  </View>
+                ) : (
+                  <View style={styles.searchResultsList}>
+                    {filteredCalendarChecklists.map((list) => {
+                      const stats = getChecklistStats(list);
+                      const isOverBudget = stats.remainingAmount < 0;
+                      return (
+                        <AnimatedCardPressable
+                          key={list.id}
+                          onPress={() => setSelectedDetailChecklist(list)}
+                          activeBorderColor={theme.primary}
+                          style={[
+                            styles.searchResultRow,
+                            { backgroundColor: theme.inputBg, borderColor: theme.border },
+                          ]}>
+                          <View style={styles.searchResultLeft}>
+                            <View style={styles.badgesRow}>
+                              <View
                                 style={[
-                                  styles.pillText,
-                                  { color: list.isCompleted ? theme.success : theme.accent },
+                                  styles.pill,
+                                  {
+                                    backgroundColor: list.isCompleted
+                                      ? theme.successBg
+                                      : theme.accentBg,
+                                  },
                                 ]}>
-                                {list.isCompleted ? 'Completed' : 'Active'}
-                              </Text>
+                                <Text
+                                  style={[
+                                    styles.pillText,
+                                    { color: list.isCompleted ? theme.success : theme.accent },
+                                  ]}>
+                                  {list.isCompleted ? 'Completed' : 'Active'}
+                                </Text>
+                              </View>
+                              <PaymentModeBadge method={list.paymentMethod} compact />
                             </View>
-                            <PaymentModeBadge method={list.paymentMethod} compact />
+                            <Text style={[styles.historyTitle, { color: theme.text }]} numberOfLines={1}>
+                              {list.title}
+                            </Text>
+                            <ActorBadge actor={list.createdBy} prefix="Created by" />
+                            <Text style={[styles.historyMeta, { color: theme.textSecondary }]}>
+                              {formatShortDate(list.completedAt ?? list.createdAt)} •{' '}
+                              {stats.purchasedCount}/{stats.totalItems} items • Spent{' '}
+                              {formatPrice(stats.totalSpent)}
+                            </Text>
+                            <Text
+                              style={[
+                                styles.remainingLine,
+                                { color: isOverBudget ? theme.danger : theme.success },
+                              ]}>
+                              Remaining: {formatPrice(stats.remainingAmount)}
+                            </Text>
                           </View>
-                          <Text style={[styles.historyTitle, { color: theme.text }]} numberOfLines={1}>
-                            {list.title}
-                          </Text>
-                          <ActorBadge actor={list.createdBy} prefix="Created by" />
-                          <Text style={[styles.historyMeta, { color: theme.textSecondary }]}>
-                            {formatShortDate(list.completedAt ?? list.createdAt)} •{' '}
-                            {stats.purchasedCount}/{stats.totalItems} items • Spent{' '}
-                            {formatPrice(stats.totalSpent)}
-                          </Text>
-                          <Text
-                            style={[
-                              styles.remainingLine,
-                              { color: isOverBudget ? theme.danger : theme.success },
-                            ]}>
-                            Remaining: {formatPrice(stats.remainingAmount)}
-                          </Text>
-                        </View>
-                        <Icon3D name="chevronRight" size="xs" tone="terracotta" />
-                      </AnimatedCardPressable>
-                    );
-                  })}
-                </View>
-              )}
-            </View>
-          ) : null}
-          <NotionCalendarView
-            checklists={filteredCalendarChecklists}
-            onSelectChecklist={(list) => setSelectedDetailChecklist(list)}
-          />
+                          <Icon3D name="chevronRight" size="xs" tone="terracotta" />
+                        </AnimatedCardPressable>
+                      );
+                    })}
+                  </View>
+                )}
+              </View>
+            ) : null}
+            <NotionCalendarView
+              checklists={filteredCalendarChecklists}
+              onSelectChecklist={(list) => setSelectedDetailChecklist(list)}
+            />
+          </View>
         </ScrollView>
       ) : historyTab === 'checklists' ? (
         <FlatList
@@ -669,30 +752,34 @@ export default function HistoryScreen() {
           contentContainerStyle={[
             styles.listContent,
             {
-              paddingTop: topPadding,
               paddingBottom: bottomPadding,
-              paddingHorizontal: horizontalPadding,
-              maxWidth: maxContentWidth,
             },
           ]}
           ItemSeparatorComponent={HistorySeparator}
           ListEmptyComponent={
-            <View
-              style={[
-                styles.emptyCard,
-                { backgroundColor: theme.card, borderColor: theme.border },
-              ]}>
-              <Icon3D name="history" size="xl" tone="slate" />
-              <Text style={[styles.emptyTitle, { color: theme.text }]}>
-                {completedChecklists.length === 0
-                  ? 'No completed checklists yet'
-                  : 'No matching completed lists'}
-              </Text>
-              <Text style={[styles.emptySubtitle, { color: theme.textSecondary }]}>
-                {completedChecklists.length === 0
-                  ? 'Open a checklist and tap "Finish Checklist" when your shopping trip is done.'
-                  : 'Try another checklist name.'}
-              </Text>
+            <View style={[styles.emptyWrap, { paddingHorizontal: edgePadding }]}>
+              <View
+                style={[
+                  styles.emptyCard,
+                  !isTablet && styles.flushEmptyCard,
+                  {
+                    backgroundColor: theme.card,
+                    borderColor: theme.border,
+                    paddingHorizontal: horizontalPadding,
+                  },
+                ]}>
+                <Icon3D name="history" size="xl" tone="slate" />
+                <Text style={[styles.emptyTitle, { color: theme.text }]}>
+                  {completedChecklists.length === 0
+                    ? 'No completed checklists yet'
+                    : 'No matching completed lists'}
+                </Text>
+                <Text style={[styles.emptySubtitle, { color: theme.textSecondary }]}>
+                  {completedChecklists.length === 0
+                    ? 'Open a checklist and tap "Finish Checklist" when your shopping trip is done.'
+                    : 'Try another checklist name.'}
+                </Text>
+              </View>
             </View>
           }
           renderItem={renderCompletedChecklist}
@@ -713,30 +800,34 @@ export default function HistoryScreen() {
           contentContainerStyle={[
             styles.listContent,
             {
-              paddingTop: topPadding,
               paddingBottom: bottomPadding,
-              paddingHorizontal: horizontalPadding,
-              maxWidth: maxContentWidth,
             },
           ]}
           ItemSeparatorComponent={HistorySeparator}
           ListEmptyComponent={
-            <View
-              style={[
-                styles.emptyCard,
-                { backgroundColor: theme.card, borderColor: theme.border },
-              ]}>
-              <Icon3D name="receipt" size="xl" tone="plum" />
-              <Text style={[styles.emptyTitle, { color: theme.text }]}>
-                {purchasedItemsLog.length === 0
-                  ? 'No purchased items yet'
-                  : 'No items in matching checklists'}
-              </Text>
-              <Text style={[styles.emptySubtitle, { color: theme.textSecondary }]}>
-                {purchasedItemsLog.length === 0
-                  ? 'When you tap an item card and enter its price, it appears here.'
-                  : 'Try another checklist name.'}
-              </Text>
+            <View style={[styles.emptyWrap, { paddingHorizontal: edgePadding }]}>
+              <View
+                style={[
+                  styles.emptyCard,
+                  !isTablet && styles.flushEmptyCard,
+                  {
+                    backgroundColor: theme.card,
+                    borderColor: theme.border,
+                    paddingHorizontal: horizontalPadding,
+                  },
+                ]}>
+                <Icon3D name="receipt" size="xl" tone="plum" />
+                <Text style={[styles.emptyTitle, { color: theme.text }]}>
+                  {purchasedItemsLog.length === 0
+                    ? 'No purchased items yet'
+                    : 'No items in matching checklists'}
+                </Text>
+                <Text style={[styles.emptySubtitle, { color: theme.textSecondary }]}>
+                  {purchasedItemsLog.length === 0
+                    ? 'When you tap an item card and enter its price, it appears here.'
+                    : 'Try another checklist name.'}
+                </Text>
+              </View>
             </View>
           }
           renderItem={renderPurchasedItem}
@@ -759,17 +850,26 @@ const styles = StyleSheet.create({
     flex: 1,
     zIndex: 1,
   },
-  centeredScreen: {
+  fullCenterBody: {
     flex: 1,
+    width: '100%',
     justifyContent: 'center',
     alignItems: 'center',
     gap: 10,
+    zIndex: 1,
   },
   restrictedWrap: {
-    zIndex: 1,
+    flex: 1,
     width: '100%',
-    alignSelf: 'center',
     gap: Spacing.three,
+    zIndex: 1,
+  },
+  restrictedCenter: {
+    flex: 1,
+    width: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
   },
   backOwnBtn: {
     marginTop: 8,
@@ -781,16 +881,30 @@ const styles = StyleSheet.create({
     fontFamily: FontFamily.bold,
     fontSize: 13,
   },
-  listContent: {
+  topHeaderBar: {
     width: '100%',
-    alignSelf: 'center',
+    paddingBottom: Spacing.three,
+    borderBottomWidth: 0,
+    zIndex: 2,
+  },
+  listContent: {
+    flexGrow: 1,
+    width: '100%',
   },
   headerContent: {
     gap: Spacing.three + 2,
     marginBottom: Spacing.three + 2,
   },
-  titleBlock: {
-    gap: 12,
+  bodyHeaderWrap: {
+    width: '100%',
+    gap: Spacing.three + 2,
+  },
+  calendarBodyWrap: {
+    width: '100%',
+    flexGrow: 1,
+  },
+  rowWrap: {
+    width: '100%',
   },
   titleTopRow: {
     flexDirection: 'row',
@@ -801,34 +915,39 @@ const styles = StyleSheet.create({
   titleLeftCol: {
     flex: 1,
     alignItems: 'flex-start',
-    gap: 6,
+    gap: 4,
   },
   eyebrowPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingHorizontal: 9,
-    paddingVertical: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 2.5,
     borderRadius: 6,
     borderWidth: 1,
   },
   eyebrowDot: {
-    width: 6,
-    height: 6,
+    width: 5.5,
+    height: 5.5,
     borderRadius: 3,
   },
   eyebrowText: {
     fontFamily: FontFamily.bold,
     fontSize: 10,
-    letterSpacing: 0.8,
+    letterSpacing: 0.7,
   },
   screenTitle: {
     fontFamily: FontFamily.extrabold,
-    fontSize: 27,
-    letterSpacing: -0.5,
+    fontSize: 22,
+    letterSpacing: -0.4,
   },
   screenTitleCompact: {
-    fontSize: 23,
+    fontSize: 19,
+  },
+  heroSubtext: {
+    fontFamily: FontFamily.medium,
+    fontSize: 12.5,
+    lineHeight: 18,
   },
   descCallout: {
     borderRadius: Radii.inner,
@@ -1097,13 +1216,30 @@ const styles = StyleSheet.create({
     fontFamily: FontFamily.extrabold,
     fontSize: 14,
   },
+  emptyWrap: {
+    flexGrow: 1,
+    width: '100%',
+  },
   emptyCard: {
+    flexGrow: 1,
     borderRadius: Radii.card,
     borderWidth: 1,
     paddingVertical: 38,
     paddingHorizontal: Spacing.four,
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 10,
+  },
+  flushCard: {
+    borderRadius: 0,
+    borderLeftWidth: 0,
+    borderRightWidth: 0,
+  },
+  flushEmptyCard: {
+    borderRadius: 0,
+    borderLeftWidth: 0,
+    borderRightWidth: 0,
+    borderBottomWidth: 0,
   },
   emptyTitle: {
     fontFamily: FontFamily.bold,

@@ -4,8 +4,8 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 import { UserAvatar } from '@/components/menu/UserAvatar';
 import { Icon3D } from '@/components/ui/Icon3D';
 import { FontFamily } from '@/constants/theme';
+import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/hooks/use-theme';
-import { configureConnection, deleteConnection } from '@/services/api';
 import {
   Checklist,
   ChecklistAccessMode,
@@ -51,7 +51,9 @@ function CheckboxRow({
             borderColor: checked ? theme.primary : theme.border,
           },
         ]}>
-        {checked ? <Text style={styles.checkboxTick}>✓</Text> : null}
+        {checked ? (
+          <Text style={[styles.checkboxTick, { color: theme.primaryText }]}>✓</Text>
+        ) : null}
       </View>
       <View style={styles.checkboxTextCol}>
         <Text style={[styles.checkboxLabel, { color: theme.text }]}>{label}</Text>
@@ -79,6 +81,7 @@ export function ConnectionPermissionCard({
   showQuickApproveRow = false,
 }: ConnectionPermissionCardProps) {
   const theme = useTheme();
+  const { saveConnectionConfig, removeConnection } = useAuth();
   const [dropdownOpen, setDropdownOpen] = useState(defaultExpanded);
   const [accessMode, setAccessMode] = useState<ChecklistAccessMode>(
     connection.checklistAccessMode
@@ -124,14 +127,22 @@ export function ConnectionPermissionCard({
     setBusy(true);
     setMsg(null);
     try {
-      await configureConnection(connection.id, {
+      const res = await saveConnectionConfig(connection.id, {
         status: nextStatus,
         checklistAccessMode: accessMode,
         allowedChecklistIds: selectedIds,
         permissions,
       });
-      await onUpdated();
-      setMsg(nextStatus === 'approved' ? 'Permissions saved & approved.' : 'Invite declined.');
+      if (!res.queuedOffline) {
+        await onUpdated();
+      }
+      setMsg(
+        res.queuedOffline
+          ? 'Saved offline — will upload when back online.'
+          : nextStatus === 'approved'
+            ? 'Permissions saved & approved.'
+            : 'Invite declined.'
+      );
       if (nextStatus === 'approved') {
         setDropdownOpen(false);
       }
@@ -145,8 +156,10 @@ export function ConnectionPermissionCard({
   const handleRemove = async () => {
     setBusy(true);
     try {
-      await deleteConnection(connection.id);
-      await onUpdated();
+      const res = await removeConnection(connection.id);
+      if (!res.queuedOffline) {
+        await onUpdated();
+      }
     } catch (err) {
       setMsg(err instanceof Error ? err.message : 'Failed to remove connection.');
     } finally {
@@ -697,7 +710,6 @@ const styles = StyleSheet.create({
     marginTop: 1,
   },
   checkboxTick: {
-    color: '#FFFFFF',
     fontFamily: FontFamily.extrabold,
     fontSize: 12,
   },

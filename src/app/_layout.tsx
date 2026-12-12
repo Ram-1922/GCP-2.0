@@ -5,12 +5,13 @@ import {
   PlusJakartaSans_700Bold,
   PlusJakartaSans_800ExtraBold,
 } from '@expo-google-fonts/plus-jakarta-sans';
-import { DefaultTheme, ThemeProvider } from 'expo-router';
+import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router';
 import { useFonts } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
+import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import AppTabs from '@/components/app-tabs';
 import { AuthScreen } from '@/components/auth/AuthScreen';
@@ -20,35 +21,54 @@ import { EmailVerificationModal } from '@/components/menu/EmailVerificationModal
 import { MenuDrawerModal } from '@/components/menu/MenuDrawerModal';
 import { NotificationsModal } from '@/components/menu/NotificationsModal';
 import { SettingsModal } from '@/components/menu/SettingsModal';
+import { NetworkStatusBanner } from '@/components/NetworkStatusBanner';
 import { StartupSplashAnimation } from '@/components/StartupSplashAnimation';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { ChecklistProvider } from '@/context/ChecklistContext';
+import { NetworkProvider, useNetwork } from '@/context/NetworkContext';
+import { AppThemeProvider, useThemeMode } from '@/context/ThemeContext';
 import { useTheme } from '@/hooks/use-theme';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 function RootShell() {
   const theme = useTheme();
+  const { isDark } = useThemeMode();
+  const insets = useSafeAreaInsets();
   const { isAuthLoaded, isAuthenticated, user, backendStatus } = useAuth();
+  const { bannerMode, isSyncingQueue } = useNetwork();
+
+  const bannerVisible = bannerMode !== 'hidden' || isSyncingQueue;
+  const contentInsets = useMemo(
+    () => (bannerVisible ? { ...insets, top: 0 } : insets),
+    [bannerVisible, insets]
+  );
 
   return (
-    <ThemeProvider value={DefaultTheme}>
-      <StatusBar style="dark" />
+    <ThemeProvider value={isDark ? DarkTheme : DefaultTheme}>
+      <StatusBar style={bannerVisible ? 'light' : isDark ? 'dark' : 'light'} />
       <View style={[styles.root, { backgroundColor: theme.background }]}>
         {isAuthLoaded ? (
-          !isAuthenticated || !user ? (
-            <AuthScreen />
-          ) : (
-            <ChecklistProvider key={user.id}>
-              <AppTabs />
-              <MenuDrawerModal />
-              <NotificationsModal />
-              <EditProfileModal />
-              <EmailVerificationModal />
-              <SettingsModal />
-              <ConnectionsModal />
-            </ChecklistProvider>
-          )
+          <>
+            <NetworkStatusBanner />
+            <SafeAreaInsetsContext.Provider value={contentInsets}>
+              <View style={styles.contentArea}>
+                {!isAuthenticated || !user ? (
+                  <AuthScreen />
+                ) : (
+                  <ChecklistProvider key={user.id}>
+                    <AppTabs />
+                    <MenuDrawerModal />
+                    <NotificationsModal />
+                    <EditProfileModal />
+                    <EmailVerificationModal />
+                    <SettingsModal />
+                    <ConnectionsModal />
+                  </ChecklistProvider>
+                )}
+              </View>
+            </SafeAreaInsetsContext.Provider>
+          </>
         ) : null}
 
         <StartupSplashAnimation ready={isAuthLoaded} backendStatus={backendStatus} />
@@ -85,14 +105,21 @@ export default function TabLayout() {
   }
 
   return (
-    <AuthProvider>
-      <RootShell />
-    </AuthProvider>
+    <AppThemeProvider>
+      <NetworkProvider>
+        <AuthProvider>
+          <RootShell />
+        </AuthProvider>
+      </NetworkProvider>
+    </AppThemeProvider>
   );
 }
 
 const styles = StyleSheet.create({
   root: {
+    flex: 1,
+  },
+  contentArea: {
     flex: 1,
   },
 });

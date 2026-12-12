@@ -4,7 +4,6 @@ import { memo, useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
-  ImageBackground,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -28,7 +27,7 @@ import { AnimatedCardPressable } from '@/components/ui/AnimatedCardPressable';
 import { BlueGradientButton } from '@/components/ui/BlueGradientButton';
 import { Icon3D } from '@/components/ui/Icon3D';
 import { PaymentModeBadge, PaymentModeSelector } from '@/components/ui/PaymentModeBadge';
-import { BottomTabInset, FontFamily, IosShadow, MaxContentWidth, Radii, Spacing } from '@/constants/theme';
+import { BottomTabInset, FontFamily, IosShadow, Radii, Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
 import { useChecklistContext } from '@/context/ChecklistContext';
 import { useKeyboardInset } from '@/hooks/use-keyboard-inset';
@@ -43,7 +42,6 @@ import {
 } from '@/utils/checklist-helpers';
 
 const APP_LOGO = require('@/assets/images/app-logo.png');
-const HOME_HEADER_BG = require('@/assets/images/home-header-bg.png');
 const MORE_VERT_ICON = require('@/assets/images/icons/moreVert.png');
 
 const ListSeparator = () => <View style={styles.separator} />;
@@ -53,9 +51,11 @@ interface HomeChecklistCardProps {
   item: Checklist;
   isCurrent: boolean;
   canManageChecklists: boolean;
+  edgePadding: number;
   horizontalPadding: number;
   cardPadding: number;
   isCompact: boolean;
+  isTablet: boolean;
   onOpen: (id: string) => void;
   onMenu: (checklist: Checklist) => void;
 }
@@ -64,9 +64,11 @@ const HomeChecklistCard = memo(function HomeChecklistCard({
   item,
   isCurrent,
   canManageChecklists,
+  edgePadding,
   horizontalPadding,
   cardPadding,
   isCompact,
+  isTablet,
   onOpen,
   onMenu,
 }: HomeChecklistCardProps) {
@@ -76,17 +78,20 @@ const HomeChecklistCard = memo(function HomeChecklistCard({
   const isOverBudget = stats.remainingAmount < 0;
 
   return (
-    <View style={[styles.contentWidthWrap, { paddingHorizontal: horizontalPadding }]}>
+    <View style={[styles.contentWidthWrap, { paddingHorizontal: edgePadding }]}>
       <AnimatedCardPressable
         onPress={() => onOpen(item.id)}
         activeBorderColor={theme.primary}
+        borderRadius={isTablet ? Radii.card : 0}
         style={[
           styles.checklistCard,
-          IosShadow,
+          isTablet && IosShadow,
+          !isTablet && styles.flushCard,
           {
             backgroundColor: theme.card,
             borderColor: isCurrent ? theme.primary : theme.border,
-            padding: cardPadding,
+            paddingVertical: cardPadding,
+            paddingHorizontal: isTablet ? cardPadding : horizontalPadding,
           },
         ]}>
         <View style={styles.checklistTopRow}>
@@ -207,7 +212,8 @@ export default function HomeScreen() {
   const theme = useTheme();
   const safeAreaInsets = useSafeAreaInsets();
   const keyboardHeight = useKeyboardInset();
-  const { isCompact, horizontalPadding, cardPadding, maxContentWidth } = useResponsive();
+  const { isCompact, isTablet, horizontalPadding, cardPadding } = useResponsive();
+  const edgePadding = isTablet ? horizontalPadding : 0;
   const { user, activePermissions, activeWorkspaceOwner, isViewingConnector } = useAuth();
   const {
     checklists,
@@ -262,15 +268,14 @@ export default function HomeScreen() {
     }
 
     const rawPayment = initialPaymentText.trim();
-    if (!rawPayment) {
-      setError('Initial payment is required. Please enter your starting budget.');
-      return;
-    }
-
-    const parsedPayment = Number(rawPayment.replace(',', '.'));
-    if (!Number.isFinite(parsedPayment) || parsedPayment <= 0) {
-      setError('Initial payment must be a valid amount greater than 0.');
-      return;
+    let parsedPayment = 0;
+    if (rawPayment.length > 0) {
+      const normalized = Number(rawPayment.replace(',', '.'));
+      if (!Number.isFinite(normalized) || normalized < 0) {
+        setError('Initial payment must be a valid non-negative amount.');
+        return;
+      }
+      parsedPayment = normalized;
     }
 
     const createdId = createChecklist({
@@ -301,9 +306,11 @@ export default function HomeScreen() {
         item={item}
         isCurrent={item.id === activeChecklistId}
         canManageChecklists={canManageChecklists}
+        edgePadding={edgePadding}
         horizontalPadding={horizontalPadding}
         cardPadding={cardPadding}
         isCompact={isCompact}
+        isTablet={isTablet}
         onOpen={handleOpenChecklist}
         onMenu={setMenuChecklist}
       />
@@ -311,15 +318,17 @@ export default function HomeScreen() {
     [
       activeChecklistId,
       canManageChecklists,
+      edgePadding,
       horizontalPadding,
       cardPadding,
       isCompact,
+      isTablet,
       handleOpenChecklist,
     ]
   );
 
   const topPadding =
-    Platform.OS === 'web' ? Spacing.six + Spacing.three : safeAreaInsets.top + Spacing.two;
+    Platform.OS === 'web' ? 68 : safeAreaInsets.top + Spacing.two;
   const bottomPadding =
     Platform.OS === 'android' && keyboardHeight > 0
       ? Spacing.three
@@ -329,87 +338,135 @@ export default function HomeScreen() {
     ? activeWorkspaceOwner?.shopName || `${activeWorkspaceOwner?.name}'s Store`
     : user?.shopName || 'GCP-2.0';
 
+  const rawPaymentTrimmed = initialPaymentText.trim();
+  const parsedPaymentCheck = Number(rawPaymentTrimmed.replace(',', '.'));
+  const hasInvalidInitialPayment =
+    Boolean(error) &&
+    rawPaymentTrimmed.length > 0 &&
+    (!Number.isFinite(parsedPaymentCheck) || parsedPaymentCheck < 0);
+
   const listHeader = (
     <View style={styles.headerContent}>
-      <ImageBackground
-        source={HOME_HEADER_BG}
-        resizeMode="cover"
+      <View
         style={[
           styles.heroBanner,
-          IosShadow,
           {
             paddingTop: topPadding,
+            backgroundColor: theme.heroSurface,
           },
-        ]}
-        imageStyle={styles.heroBannerImage}>
-        <View
-          style={[
-            styles.heroScrim,
-            {
-              backgroundColor: 'rgba(7, 24, 68, 0.22)',
-            },
-          ]}
-        />
+        ]}>
         <View
           style={[
             styles.heroInner,
-            { paddingHorizontal: horizontalPadding, maxWidth: maxContentWidth },
+            { paddingHorizontal: horizontalPadding },
           ]}>
           <View style={styles.heroTopRow}>
-            <View style={styles.logoFrame}>
+            <View style={[styles.logoFrame, { borderColor: theme.heroGlassPillBorder }]}>
               <Image source={APP_LOGO} style={styles.logoImage} contentFit="contain" />
             </View>
             <View style={styles.heroTextCol}>
-              <View style={styles.heroEyebrowPill}>
-                <View style={styles.heroEyebrowDot} />
-                <Text style={styles.heroEyebrow} numberOfLines={1}>
+              <View
+                style={[
+                  styles.heroEyebrowPill,
+                  {
+                    backgroundColor: theme.heroGlassPillBg,
+                    borderColor: theme.heroGlassPillBorder,
+                  },
+                ]}>
+                <View style={[styles.heroEyebrowDot, { backgroundColor: theme.heroOnSurface }]} />
+                <Text
+                  style={[styles.heroEyebrow, { color: theme.heroOnSurface }]}
+                  numberOfLines={1}>
                   {user ? `ID: ${user.userCode}` : 'GROCERY & GENERAL STORE'}
                 </Text>
               </View>
-              <Text style={[styles.heroTitle, isCompact && styles.heroTitleCompact]} numberOfLines={1}>
+              <Text
+                style={[
+                  styles.heroTitle,
+                  isCompact && styles.heroTitleCompact,
+                  { color: theme.heroOnSurface },
+                ]}
+                numberOfLines={1}>
                 {displayShopName}
               </Text>
             </View>
             <MenuButton variant="hero" />
           </View>
 
-          <View style={styles.heroDescBox}>
-            <Text style={styles.heroSubtitle}>
+          <View
+            style={[
+              styles.heroDescBox,
+              {
+                backgroundColor: theme.heroDescBg,
+                borderColor: theme.heroSurfaceBorder,
+                borderLeftColor: theme.heroOnSurface,
+              },
+            ]}>
+            <Text style={[styles.heroSubtitle, { color: theme.heroOnSurfaceMuted }]}>
               Organize shopping checklists, track Cash & GPay budgets, and log every purchase price.
             </Text>
           </View>
 
           <View style={[styles.heroStatsRow, isCompact && styles.heroStatsRowCompact]}>
-            <View style={[styles.heroStatPill, isCompact && styles.heroStatPillCompact]}>
-              <Text style={styles.heroStatValue}>{overview.activeCount}</Text>
-              <Text style={styles.heroStatLabel}>Active Lists</Text>
+            <View
+              style={[
+                styles.heroStatPill,
+                isCompact && styles.heroStatPillCompact,
+                {
+                  backgroundColor: theme.heroGlassPillBg,
+                  borderColor: theme.heroGlassPillBorder,
+                },
+              ]}>
+              <Text style={[styles.heroStatValue, { color: theme.heroOnSurface }]}>
+                {overview.activeCount}
+              </Text>
+              <Text style={[styles.heroStatLabel, { color: theme.heroOnSurfaceMuted }]}>
+                Active Lists
+              </Text>
             </View>
             <View
               style={[
                 styles.heroStatPill,
-                styles.heroStatPillSecondary,
                 isCompact && styles.heroStatPillCompact,
+                {
+                  backgroundColor: theme.heroHighlightBg,
+                  borderColor: theme.heroHighlightBg,
+                },
               ]}>
-              <Text style={[styles.heroStatValue, { color: '#67E8F9' }]}>
+              <Text style={[styles.heroStatValue, { color: theme.heroHighlightText }]}>
                 {overview.completedCount}
               </Text>
-              <Text style={[styles.heroStatLabel, { color: '#CFFAFE' }]}>Completed</Text>
+              <Text style={[styles.heroStatLabel, { color: theme.heroHighlightText }]}>
+                Completed
+              </Text>
             </View>
-            <View style={[styles.heroStatPill, isCompact && styles.heroStatPillFullCompact]}>
-              <Text style={styles.heroStatValue} numberOfLines={1}>
+            <View
+              style={[
+                styles.heroStatPill,
+                isCompact && styles.heroStatPillFullCompact,
+                {
+                  backgroundColor: theme.heroGlassPillBg,
+                  borderColor: theme.heroGlassPillBorder,
+                },
+              ]}>
+              <Text
+                style={[styles.heroStatValue, { color: theme.heroOnSurface }]}
+                numberOfLines={1}>
                 {formatPrice(overview.totalSpent)}
               </Text>
-              <Text style={styles.heroStatLabel}>Total Spent</Text>
+              <Text style={[styles.heroStatLabel, { color: theme.heroOnSurfaceMuted }]}>
+                Total Spent
+              </Text>
             </View>
           </View>
         </View>
-      </ImageBackground>
+      </View>
 
       <View
         style={[
           styles.contentWidthWrap,
           styles.belowHeroSection,
-          { paddingHorizontal: horizontalPadding, maxWidth: maxContentWidth },
+          { paddingHorizontal: edgePadding },
         ]}>
         <WorkspaceBanner />
 
@@ -417,9 +474,10 @@ export default function HomeScreen() {
           !isCreateExpanded ? (
             <BlueGradientButton
               onPress={() => setIsCreateExpanded(true)}
-              height={54}
+              height={48}
               borderRadius={Radii.card}
               style={[IosShadow, styles.createCollapsedButton]}
+              contentStyle={styles.createCollapsedContent}
               accessibilityRole="button"
               accessibilityLabel="Open create checklist form">
               <Icon3D name="addChecklist" size="sm" tone="espresso" />
@@ -433,11 +491,13 @@ export default function HomeScreen() {
               entering={FadeInDown.duration(220)}
               style={[
                 styles.createCard,
-                IosShadow,
+                isTablet && IosShadow,
+                !isTablet && styles.flushCard,
                 {
                   backgroundColor: theme.card,
                   borderColor: theme.border,
-                  padding: cardPadding,
+                  paddingVertical: cardPadding,
+                  paddingHorizontal: isTablet ? cardPadding : horizontalPadding,
                 },
               ]}>
               <View style={styles.cardHeaderRow}>
@@ -486,7 +546,7 @@ export default function HomeScreen() {
               <View style={[styles.paymentSplitRow, isCompact && styles.paymentSplitRowCompact]}>
                 <View style={[styles.initialPaymentCol, isCompact && styles.fullWidthCol]}>
                   <Text style={[styles.label, { color: theme.textSecondary }]}>
-                    Initial Payment *
+                    Initial Payment (Optional)
                   </Text>
                   <TextInput
                     value={initialPaymentText}
@@ -494,7 +554,7 @@ export default function HomeScreen() {
                       setInitialPaymentText(value);
                       if (error) setError(null);
                     }}
-                    placeholder="e.g., 1000"
+                    placeholder="e.g., 1000 (optional)"
                     placeholderTextColor={theme.textSecondary}
                     keyboardType="decimal-pad"
                     returnKeyType="done"
@@ -504,11 +564,10 @@ export default function HomeScreen() {
                       {
                         backgroundColor: theme.inputBg,
                         color: theme.text,
-                        borderColor:
-                          error && !initialPaymentText.trim() ? theme.danger : theme.border,
+                        borderColor: hasInvalidInitialPayment ? theme.danger : theme.border,
                       },
                     ]}
-                    accessibilityLabel="Initial payment, required"
+                    accessibilityLabel="Initial payment, optional"
                   />
                 </View>
 
@@ -539,7 +598,13 @@ export default function HomeScreen() {
           <View
             style={[
               styles.permissionNoticeCard,
-              { backgroundColor: theme.card, borderColor: theme.border, padding: cardPadding },
+              !isTablet && styles.flushCard,
+              {
+                backgroundColor: theme.card,
+                borderColor: theme.border,
+                paddingVertical: cardPadding,
+                paddingHorizontal: isTablet ? cardPadding : horizontalPadding,
+              },
             ]}>
             <Text style={[styles.permissionNoticeTitle, { color: theme.text }]}>
               Connected Collaborator Access
@@ -552,7 +617,11 @@ export default function HomeScreen() {
           </View>
         )}
 
-        <View style={styles.listSectionHeader}>
+        <View
+          style={[
+            styles.listSectionHeader,
+            { paddingHorizontal: isTablet ? 0 : horizontalPadding },
+          ]}>
           <View style={styles.sectionTitleWithDot}>
             <View style={[styles.sectionAccentBar, { backgroundColor: theme.secondary }]} />
             <Text style={[styles.sectionTitle, { color: theme.text }]}>Active Checklists</Text>
@@ -572,8 +641,17 @@ export default function HomeScreen() {
   );
 
   const emptyComponent = !isLoaded ? (
-    <View style={[styles.contentWidthWrap, { paddingHorizontal: horizontalPadding }]}>
-      <View style={styles.emptyCard}>
+    <View style={[styles.contentWidthWrap, styles.emptyListContainer, { paddingHorizontal: edgePadding }]}>
+      <View
+        style={[
+          styles.emptyCard,
+          !isTablet && styles.flushEmptyCard,
+          {
+            backgroundColor: theme.card,
+            borderColor: theme.border,
+            paddingHorizontal: horizontalPadding,
+          },
+        ]}>
         <ActivityIndicator size="small" color={theme.primary} />
         <Text style={[styles.emptySubtitle, { color: theme.textSecondary }]}>
           Loading your store checklists...
@@ -581,16 +659,18 @@ export default function HomeScreen() {
       </View>
     </View>
   ) : (
-    <View style={[styles.contentWidthWrap, { paddingHorizontal: horizontalPadding }]}>
+    <View style={[styles.contentWidthWrap, styles.emptyListContainer, { paddingHorizontal: edgePadding }]}>
       <View
         style={[
           styles.emptyCard,
+          !isTablet && styles.flushEmptyCard,
           {
             backgroundColor: theme.card,
             borderColor: theme.border,
+            paddingHorizontal: horizontalPadding,
           },
         ]}>
-        <Icon3D name="basket" size="xl" tone="amber" />
+        <Icon3D name="basket" size="xl" tone="terracotta" />
         <Text style={[styles.emptyTitle, { color: theme.text }]}>No active checklists yet</Text>
         <Text style={[styles.emptySubtitle, { color: theme.textSecondary }]}>
           {canManageChecklists
@@ -681,12 +761,14 @@ const styles = StyleSheet.create({
     zIndex: 1,
   },
   listContent: {
+    flexGrow: 1,
     width: '100%',
+  },
+  emptyListContainer: {
+    flexGrow: 1,
   },
   contentWidthWrap: {
     width: '100%',
-    maxWidth: MaxContentWidth,
-    alignSelf: 'center',
     paddingHorizontal: Spacing.three,
   },
   headerContent: {
@@ -698,26 +780,13 @@ const styles = StyleSheet.create({
   },
   heroBanner: {
     width: '100%',
-    borderBottomLeftRadius: 22,
-    borderBottomRightRadius: 22,
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 0,
     overflow: 'hidden',
     position: 'relative',
   },
-  heroBannerImage: {
-    borderBottomLeftRadius: 22,
-    borderBottomRightRadius: 22,
-  },
-  heroScrim: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-  },
   heroInner: {
     width: '100%',
-    maxWidth: MaxContentWidth,
-    alignSelf: 'center',
     paddingHorizontal: Spacing.three,
     paddingBottom: Spacing.four,
     gap: 14,
@@ -755,38 +824,30 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 2.5,
     borderRadius: 6,
-    backgroundColor: 'rgba(8, 145, 178, 0.36)',
     borderWidth: 1,
-    borderColor: 'rgba(103, 232, 249, 0.45)',
   },
   heroEyebrowDot: {
     width: 5.5,
     height: 5.5,
     borderRadius: 3,
-    backgroundColor: '#67E8F9',
   },
   heroEyebrow: {
     fontFamily: FontFamily.bold,
     fontSize: 10,
     letterSpacing: 0.7,
-    color: '#ECFEFF',
   },
   heroTitle: {
     fontFamily: FontFamily.extrabold,
     fontSize: 22,
     letterSpacing: -0.5,
-    color: '#FFFFFF',
   },
   heroTitleCompact: {
     fontSize: 19,
   },
   heroDescBox: {
     borderRadius: Radii.inner,
-    backgroundColor: 'rgba(8, 22, 54, 0.34)',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.16)',
     borderLeftWidth: 3,
-    borderLeftColor: '#67E8F9',
     paddingHorizontal: 14,
     paddingVertical: 10,
   },
@@ -794,7 +855,6 @@ const styles = StyleSheet.create({
     fontFamily: FontFamily.medium,
     fontSize: 12.5,
     lineHeight: 19,
-    color: 'rgba(255, 255, 255, 0.94)',
   },
   heroStatsRow: {
     flexDirection: 'row',
@@ -807,8 +867,6 @@ const styles = StyleSheet.create({
     flex: 1,
     borderRadius: Radii.inner,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.22)',
-    backgroundColor: 'rgba(255, 255, 255, 0.14)',
     paddingVertical: 11,
     paddingHorizontal: 10,
     alignItems: 'center',
@@ -820,34 +878,27 @@ const styles = StyleSheet.create({
   heroStatPillFullCompact: {
     minWidth: '100%',
   },
-  heroStatPillSecondary: {
-    backgroundColor: 'rgba(8, 145, 178, 0.28)',
-    borderColor: 'rgba(103, 232, 249, 0.42)',
-  },
   heroStatValue: {
     fontFamily: FontFamily.extrabold,
     fontSize: 16,
-    color: '#FFFFFF',
   },
   heroStatLabel: {
     fontFamily: FontFamily.semibold,
     fontSize: 11,
-    color: 'rgba(226, 232, 240, 0.92)',
   },
   createCollapsedButton: {
-    height: 54,
-    borderRadius: Radii.card,
-    borderWidth: 1,
-    paddingHorizontal: 16,
+    alignSelf: 'center',
+    paddingHorizontal: 18,
+  },
+  createCollapsedContent: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    justifyContent: 'center',
     gap: 10,
   },
   createCollapsedText: {
-    flex: 1,
-    fontFamily: FontFamily.extrabold,
-    fontSize: 16,
+    fontFamily: FontFamily.bold,
+    fontSize: 15,
     letterSpacing: -0.2,
   },
   createCard: {
@@ -1084,12 +1135,25 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
   },
   emptyCard: {
+    flexGrow: 1,
     borderRadius: Radii.card,
     borderWidth: 1,
     paddingVertical: 38,
     paddingHorizontal: Spacing.four,
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 10,
+  },
+  flushCard: {
+    borderRadius: 0,
+    borderLeftWidth: 0,
+    borderRightWidth: 0,
+  },
+  flushEmptyCard: {
+    borderRadius: 0,
+    borderLeftWidth: 0,
+    borderRightWidth: 0,
+    borderBottomWidth: 0,
   },
   emptyTitle: {
     fontFamily: FontFamily.bold,

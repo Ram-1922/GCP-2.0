@@ -40,7 +40,7 @@ export const NotionCalendarView = memo(function NotionCalendarView({
   onSelectChecklist,
 }: NotionCalendarViewProps) {
   const theme = useTheme();
-  const { isCompact, isTablet, cardPadding } = useResponsive();
+  const { isCompact, isTablet, cardPadding, horizontalPadding } = useResponsive();
   const today = useMemo(() => new Date(), []);
   const todayKey = toLocalDateKey(today.getTime());
 
@@ -163,7 +163,8 @@ export const NotionCalendarView = memo(function NotionCalendarView({
       <View
         style={[
           styles.calendarCard,
-          IosShadow,
+          isTablet && IosShadow,
+          !isTablet && styles.cardFlush,
           {
             backgroundColor: theme.card,
             borderColor: theme.border,
@@ -300,7 +301,9 @@ export const NotionCalendarView = memo(function NotionCalendarView({
                             styles.listCountBadge,
                             {
                               backgroundColor: allCompleted ? theme.successBg : theme.secondaryBg,
-                              borderColor: allCompleted ? theme.success : theme.secondary,
+                              borderColor: allCompleted
+                                ? theme.cashGreenBorder
+                                : theme.secondaryBorder,
                             },
                           ]}>
                           <Text
@@ -325,11 +328,13 @@ export const NotionCalendarView = memo(function NotionCalendarView({
       <View
         style={[
           styles.dayAgendaCard,
-          IosShadow,
+          isTablet && IosShadow,
+          !isTablet && styles.cardFlush,
           {
             backgroundColor: theme.card,
             borderColor: theme.border,
-            padding: cardPadding,
+            paddingVertical: cardPadding,
+            paddingHorizontal: isTablet ? cardPadding : horizontalPadding,
           },
         ]}>
         <View style={styles.agendaHeader}>
@@ -438,8 +443,13 @@ const styles = StyleSheet.create({
   },
   calendarCard: {
     borderRadius: Radii.card,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderWidth: 1,
     overflow: 'hidden',
+  },
+  cardFlush: {
+    borderRadius: 0,
+    borderLeftWidth: 0,
+    borderRightWidth: 0,
   },
   toolbar: {
     flexDirection: 'row',
@@ -545,7 +555,7 @@ const styles = StyleSheet.create({
   },
   dayAgendaCard: {
     borderRadius: Radii.card,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderWidth: 1,
     padding: Spacing.three + 4,
     gap: 14,
   },

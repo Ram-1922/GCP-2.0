@@ -6,16 +6,18 @@ import { useTheme } from '@/hooks/use-theme';
 
 interface BlueGradientButtonProps extends Omit<PressableProps, 'style'> {
   style?: StyleProp<ViewStyle>;
+  contentStyle?: StyleProp<ViewStyle>;
   height?: number;
   borderRadius?: number;
 }
 
 /**
- * Calm iOS ordinary blue button with a minimal gradient sheen and squared-rounded corners.
+ * Calm monochrome primary button with a minimal gradient sheen and squared-rounded or full-bleed corners.
  */
 export function BlueGradientButton({
   children,
   style,
+  contentStyle,
   height = 46,
   borderRadius = Radii.button,
   ...rest
@@ -58,7 +60,7 @@ export function BlueGradientButton({
           },
         ]}
       />
-      <View style={styles.content}>{children}</View>
+      <View style={[styles.content, contentStyle]}>{children}</View>
     </Pressable>
   );
 }

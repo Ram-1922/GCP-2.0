@@ -1,6 +1,8 @@
 import { Image, type ImageSource } from 'expo-image';
 import { StyleSheet, View, type ViewStyle } from 'react-native';
 
+import { useThemeMode } from '@/hooks/use-theme';
+
 export type Icon3DName =
   | 'store'
   | 'bell'
@@ -50,44 +52,90 @@ interface IconAssetSpec {
   source: ImageSource;
   defaultTone: Icon3DTone;
   monochrome?: boolean;
+  darkMonochrome?: boolean;
 }
 
 const ICON_SPECS: Record<Icon3DName, IconAssetSpec> = {
   store: { source: require('@/assets/images/icons/store.png'), defaultTone: 'terracotta' },
-  bell: { source: require('@/assets/images/icons/bell.png'), defaultTone: 'amber' },
+  bell: {
+    source: require('@/assets/images/icons/bell.png'),
+    defaultTone: 'amber',
+    darkMonochrome: true,
+  },
   menu: { source: require('@/assets/images/icons/menu.png'), defaultTone: 'stone', monochrome: true },
   checklist: { source: require('@/assets/images/icons/checklist.png'), defaultTone: 'terracotta' },
   addChecklist: {
     source: require('@/assets/images/icons/addChecklist.png'),
     defaultTone: 'terracotta',
   },
-  basket: { source: require('@/assets/images/icons/basket.png'), defaultTone: 'amber' },
+  basket: {
+    source: require('@/assets/images/icons/basket.png'),
+    defaultTone: 'terracotta',
+    darkMonochrome: true,
+  },
   cart: { source: require('@/assets/images/icons/cart.png'), defaultTone: 'terracotta' },
   plus: {
     source: require('@/assets/images/icons/plus.png'),
     defaultTone: 'terracotta',
     monochrome: true,
   },
-  edit: { source: require('@/assets/images/icons/edit.png'), defaultTone: 'slate' },
-  trash: { source: require('@/assets/images/icons/trash.png'), defaultTone: 'crimson' },
+  edit: {
+    source: require('@/assets/images/icons/edit.png'),
+    defaultTone: 'slate',
+    darkMonochrome: true,
+  },
+  trash: {
+    source: require('@/assets/images/icons/trash.png'),
+    defaultTone: 'crimson',
+    darkMonochrome: true,
+  },
   check: { source: require('@/assets/images/icons/check.png'), defaultTone: 'sage' },
   clock: { source: require('@/assets/images/icons/clock.png'), defaultTone: 'amber' },
   search: { source: require('@/assets/images/icons/search.png'), defaultTone: 'stone' },
-  sort: { source: require('@/assets/images/icons/sort.png'), defaultTone: 'slate' },
-  filter: { source: require('@/assets/images/icons/filter.png'), defaultTone: 'slate' },
+  sort: {
+    source: require('@/assets/images/icons/sort.png'),
+    defaultTone: 'slate',
+    monochrome: true,
+  },
+  filter: {
+    source: require('@/assets/images/icons/filter.png'),
+    defaultTone: 'slate',
+    monochrome: true,
+  },
   calendar: { source: require('@/assets/images/icons/calendar.png'), defaultTone: 'terracotta' },
-  history: { source: require('@/assets/images/icons/history.png'), defaultTone: 'slate' },
+  history: {
+    source: require('@/assets/images/icons/history.png'),
+    defaultTone: 'slate',
+    monochrome: true,
+  },
   receipt: { source: require('@/assets/images/icons/receipt.png'), defaultTone: 'slate' },
-  user: { source: require('@/assets/images/icons/user.png'), defaultTone: 'terracotta' },
+  user: {
+    source: require('@/assets/images/icons/user.png'),
+    defaultTone: 'terracotta',
+    monochrome: true,
+  },
   email: { source: require('@/assets/images/icons/email.png'), defaultTone: 'slate' },
   connections: {
     source: require('@/assets/images/icons/connections.png'),
     defaultTone: 'terracotta',
+    monochrome: true,
   },
   settings: { source: require('@/assets/images/icons/settings.png'), defaultTone: 'stone' },
-  signout: { source: require('@/assets/images/icons/signout.png'), defaultTone: 'crimson' },
-  lock: { source: require('@/assets/images/icons/lock.png'), defaultTone: 'amber' },
-  wallet: { source: require('@/assets/images/icons/wallet.png'), defaultTone: 'sage' },
+  signout: {
+    source: require('@/assets/images/icons/signout.png'),
+    defaultTone: 'crimson',
+    darkMonochrome: true,
+  },
+  lock: {
+    source: require('@/assets/images/icons/lock.png'),
+    defaultTone: 'amber',
+    darkMonochrome: true,
+  },
+  wallet: {
+    source: require('@/assets/images/icons/wallet.png'),
+    defaultTone: 'sage',
+    darkMonochrome: true,
+  },
   close: {
     source: require('@/assets/images/icons/close.png'),
     defaultTone: 'stone',
@@ -127,44 +175,90 @@ const TONE_PALETTE_LIGHT: Record<
   { bg: string; border: string; tint: string }
 > = {
   terracotta: {
-    bg: 'rgba(37, 99, 235, 0.11)',
-    border: 'rgba(37, 99, 235, 0.24)',
-    tint: '#2563EB',
+    bg: 'rgba(9, 9, 11, 0.08)',
+    border: 'rgba(9, 9, 11, 0.18)',
+    tint: '#09090B',
   },
   slate: {
-    bg: 'rgba(8, 145, 178, 0.11)',
-    border: 'rgba(8, 145, 178, 0.24)',
-    tint: '#0891B2',
+    bg: 'rgba(24, 24, 27, 0.07)',
+    border: 'rgba(24, 24, 27, 0.17)',
+    tint: '#27272A',
   },
   plum: {
-    bg: 'rgba(8, 145, 178, 0.13)',
-    border: 'rgba(8, 145, 178, 0.26)',
-    tint: '#0E7490',
+    bg: 'rgba(63, 63, 70, 0.08)',
+    border: 'rgba(63, 63, 70, 0.18)',
+    tint: '#3F3F46',
   },
   sage: {
-    bg: 'rgba(30, 122, 68, 0.12)',
-    border: 'rgba(30, 122, 68, 0.25)',
-    tint: '#1E7A44',
+    bg: 'rgba(22, 122, 64, 0.11)',
+    border: 'rgba(22, 122, 64, 0.24)',
+    tint: '#167A40',
   },
   amber: {
-    bg: 'rgba(217, 119, 6, 0.12)',
-    border: 'rgba(217, 119, 6, 0.24)',
+    bg: 'rgba(180, 83, 9, 0.11)',
+    border: 'rgba(180, 83, 9, 0.24)',
     tint: '#B45309',
   },
   crimson: {
-    bg: 'rgba(220, 38, 38, 0.11)',
+    bg: 'rgba(220, 38, 38, 0.10)',
     border: 'rgba(220, 38, 38, 0.22)',
     tint: '#DC2626',
   },
   stone: {
-    bg: 'rgba(100, 116, 139, 0.11)',
-    border: 'rgba(100, 116, 139, 0.22)',
-    tint: '#475569',
+    bg: 'rgba(82, 82, 91, 0.09)',
+    border: 'rgba(82, 82, 91, 0.18)',
+    tint: '#52525B',
   },
   espresso: {
-    bg: 'rgba(255, 255, 255, 0.22)',
-    border: 'rgba(255, 255, 255, 0.34)',
+    bg: 'rgba(255, 255, 255, 0.18)',
+    border: 'rgba(255, 255, 255, 0.30)',
     tint: '#FFFFFF',
+  },
+};
+
+const TONE_PALETTE_DARK: Record<
+  Icon3DTone,
+  { bg: string; border: string; tint: string }
+> = {
+  terracotta: {
+    bg: 'rgba(255, 255, 255, 0.11)',
+    border: 'rgba(255, 255, 255, 0.20)',
+    tint: '#FAFAFA',
+  },
+  slate: {
+    bg: 'rgba(255, 255, 255, 0.09)',
+    border: 'rgba(255, 255, 255, 0.18)',
+    tint: '#E4E4E7',
+  },
+  plum: {
+    bg: 'rgba(255, 255, 255, 0.08)',
+    border: 'rgba(255, 255, 255, 0.16)',
+    tint: '#D4D4D8',
+  },
+  sage: {
+    bg: 'rgba(34, 197, 94, 0.14)',
+    border: 'rgba(34, 197, 94, 0.28)',
+    tint: '#4ADE80',
+  },
+  amber: {
+    bg: 'rgba(245, 158, 11, 0.14)',
+    border: 'rgba(245, 158, 11, 0.28)',
+    tint: '#FBBF24',
+  },
+  crimson: {
+    bg: 'rgba(239, 68, 68, 0.14)',
+    border: 'rgba(239, 68, 68, 0.28)',
+    tint: '#F87171',
+  },
+  stone: {
+    bg: 'rgba(255, 255, 255, 0.08)',
+    border: 'rgba(255, 255, 255, 0.16)',
+    tint: '#A1A1AA',
+  },
+  espresso: {
+    bg: 'rgba(9, 9, 11, 0.10)',
+    border: 'rgba(9, 9, 11, 0.22)',
+    tint: '#09090B',
   },
 };
 
@@ -190,14 +284,36 @@ interface Icon3DProps {
  * Uses expo-image instead of font-based SymbolView so every icon sits dead-center.
  */
 export function Icon3D({ name, size = 'md', tone, style }: Icon3DProps) {
+  const { isDark } = useThemeMode();
   const spec = ICON_SPECS[name];
   const resolvedTone = tone ?? spec.defaultTone;
-  const palette = TONE_PALETTE_LIGHT[resolvedTone];
+  const palette = (isDark ? TONE_PALETTE_DARK : TONE_PALETTE_LIGHT)[resolvedTone];
   const metrics = SIZE_METRICS[size];
+  const shouldTint = Boolean(spec.monochrome || (isDark && spec.darkMonochrome));
 
-  const isColoredOnPrimaryButton = resolvedTone === 'espresso' && !spec.monochrome;
-  const boxBg = isColoredOnPrimaryButton ? 'rgba(255, 255, 255, 0.94)' : palette.bg;
-  const boxBorder = isColoredOnPrimaryButton ? 'rgba(255, 255, 255, 0.98)' : palette.border;
+  const isColoredOnPrimaryButton = resolvedTone === 'espresso' && !shouldTint;
+  const isMonoShadedOnDark =
+    isDark &&
+    !shouldTint &&
+    resolvedTone !== 'espresso' &&
+    resolvedTone !== 'sage' &&
+    resolvedTone !== 'amber' &&
+    resolvedTone !== 'crimson';
+
+  const boxBg = isColoredOnPrimaryButton
+    ? isDark
+      ? 'rgba(9, 9, 11, 0.08)'
+      : 'rgba(255, 255, 255, 0.94)'
+    : isMonoShadedOnDark
+      ? 'rgba(161, 161, 170, 0.26)'
+      : palette.bg;
+  const boxBorder = isColoredOnPrimaryButton
+    ? isDark
+      ? 'rgba(9, 9, 11, 0.16)'
+      : 'rgba(255, 255, 255, 0.98)'
+    : isMonoShadedOnDark
+      ? 'rgba(255, 255, 255, 0.16)'
+      : palette.border;
 
   return (
     <View
@@ -215,7 +331,7 @@ export function Icon3D({ name, size = 'md', tone, style }: Icon3DProps) {
       <Image
         source={spec.source}
         contentFit="contain"
-        tintColor={spec.monochrome ? palette.tint : undefined}
+        tintColor={shouldTint ? palette.tint : undefined}
         style={{
           width: metrics.glyph,
           height: metrics.glyph,

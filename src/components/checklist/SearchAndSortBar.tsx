@@ -41,7 +41,7 @@ export function SearchAndSortBar({
   counts,
 }: SearchAndSortBarProps) {
   const theme = useTheme();
-  const { isNarrow } = useResponsive();
+  const { isNarrow, isTablet, horizontalPadding } = useResponsive();
   const [sortModalVisible, setSortModalVisible] = useState(false);
   const [filterModalVisible, setFilterModalVisible] = useState(false);
 
@@ -60,7 +60,7 @@ export function SearchAndSortBar({
   ];
 
   return (
-    <View style={styles.wrapper}>
+    <View style={[styles.wrapper, { paddingHorizontal: isTablet ? 0 : horizontalPadding }]}>
       <View style={styles.searchSortRow}>
         <View
           style={[

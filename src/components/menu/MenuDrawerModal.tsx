@@ -13,10 +13,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { UserAvatar } from '@/components/menu/UserAvatar';
 import { Icon3D } from '@/components/ui/Icon3D';
+import { ThemeToggleButton } from '@/components/ui/ThemeToggleButton';
 import { FontFamily, IosShadow, Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
 import { useResponsive } from '@/hooks/use-responsive';
-import { useTheme } from '@/hooks/use-theme';
+import { useTheme, useThemeMode } from '@/hooks/use-theme';
 import { ConnectionPermissions } from '@/types/checklist';
 
 function describePermissions(perms: ConnectionPermissions): string {
@@ -31,6 +32,7 @@ function describePermissions(perms: ConnectionPermissions): string {
 
 export function MenuDrawerModal() {
   const theme = useTheme();
+  const { isDark, setPreference } = useThemeMode();
   const safeAreaInsets = useSafeAreaInsets();
   const { isCompact, isTablet } = useResponsive();
   const {
@@ -305,7 +307,29 @@ export function MenuDrawerModal() {
               <Text style={[styles.chevron, { color: theme.textSecondary }]}>›</Text>
             </Pressable>
 
-            {/* Settings (kept empty for now) */}
+            {/* Quick Theme Switcher */}
+            <Pressable
+              onPress={() => setPreference(isDark ? 'light' : 'dark')}
+              style={({ pressed }) => [
+                styles.menuRow,
+                { backgroundColor: theme.inputBg, borderColor: theme.border },
+                pressed && styles.pressed,
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel={`Switch to ${isDark ? 'Light' : 'Dark'} theme`}>
+              <ThemeToggleButton variant="surface" />
+              <View style={styles.menuRowTextCol}>
+                <Text style={[styles.menuRowTitle, { color: theme.text }]}>
+                  Theme: {isDark ? 'Dark (Black & White)' : 'Light (White & Black)'}
+                </Text>
+                <Text style={[styles.menuRowSub, { color: theme.textSecondary }]}>
+                  Tap to switch to {isDark ? 'Light' : 'Dark'} mode
+                </Text>
+              </View>
+              <Text style={[styles.chevron, { color: theme.textSecondary }]}>⇄</Text>
+            </Pressable>
+
+            {/* Settings */}
             <Pressable
               onPress={() => openMenuModal('settings')}
               style={({ pressed }) => [

@@ -3,10 +3,12 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { UserAvatar } from '@/components/menu/UserAvatar';
 import { FontFamily } from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
+import { useResponsive } from '@/hooks/use-responsive';
 import { useTheme } from '@/hooks/use-theme';
 
 export function WorkspaceBanner() {
   const theme = useTheme();
+  const { isTablet, horizontalPadding } = useResponsive();
   const {
     isViewingConnector,
     activeWorkspaceOwner,
@@ -33,9 +35,11 @@ export function WorkspaceBanner() {
     <View
       style={[
         styles.banner,
+        !isTablet && styles.bannerFlush,
         {
           backgroundColor: theme.accentBg,
           borderColor: theme.accent,
+          paddingHorizontal: isTablet ? 12 : horizontalPadding,
         },
       ]}>
       <UserAvatar
@@ -86,6 +90,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
+  },
+  bannerFlush: {
+    borderRadius: 0,
+    borderLeftWidth: 0,
+    borderRightWidth: 0,
   },
   textCol: {
     flex: 1,

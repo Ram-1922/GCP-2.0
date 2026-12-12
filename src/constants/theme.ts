@@ -19,67 +19,209 @@ export const Radii = {
   badge: 6,
 } as const;
 
-export const Colors = {
+export interface ThemePalette {
+  text: string;
+  background: string;
+  ambientTop: string;
+  ambientBottom: string;
+  ambientAccent: string;
+  backgroundElement: string;
+  backgroundSelected: string;
+  textSecondary: string;
+  card: string;
+  cardSolid: string;
+  glassHighlight: string;
+  border: string;
+  inputBg: string;
+  primary: string;
+  primaryTop: string;
+  primaryBottom: string;
+  primaryText: string;
+  primaryBg: string;
+  secondary: string;
+  secondaryBg: string;
+  secondaryBorder: string;
+  secondaryText: string;
+  tabBarBg: string;
+  tabBarBorder: string;
+  tabBarActiveBg: string;
+  tabBarActiveBorder: string;
+  tabBarText: string;
+  tabBarActiveText: string;
+  tabBarIdleBg: string;
+  tabBarIdleBorder: string;
+  heroBg: string;
+  heroBorder: string;
+  heroText: string;
+  heroTextSecondary: string;
+  heroPillBg: string;
+  heroSurface: string;
+  heroSurfaceBorder: string;
+  heroDescBg: string;
+  heroOnSurface: string;
+  heroOnSurfaceMuted: string;
+  heroGlassPillBg: string;
+  heroGlassPillBorder: string;
+  heroHighlightBg: string;
+  heroHighlightText: string;
+  accent: string;
+  accentBg: string;
+  weight: string;
+  weightBg: string;
+  cashGreen: string;
+  cashGreenBg: string;
+  cashGreenBorder: string;
+  gpayBg: string;
+  gpayBorder: string;
+  gpayText: string;
+  success: string;
+  successBg: string;
+  danger: string;
+  dangerBg: string;
+  warning: string;
+  warningBg: string;
+}
+
+export const Colors: { light: ThemePalette; dark: ThemePalette } = {
+  // Light theme: crisp White & Black monochrome
   light: {
-    text: '#111827',
-    background: '#F2F5F9',
-    ambientTop: 'rgba(37, 99, 235, 0.06)',
-    ambientBottom: 'rgba(79, 70, 229, 0.05)',
-    ambientAccent: 'rgba(100, 116, 139, 0.04)',
-    backgroundElement: '#E6ECF4',
-    backgroundSelected: '#D7E1EE',
-    textSecondary: '#64748B',
-    card: 'rgba(255, 255, 255, 0.88)',
+    text: '#09090B',
+    background: '#F5F5F7',
+    ambientTop: 'rgba(9, 9, 11, 0.04)',
+    ambientBottom: 'rgba(9, 9, 11, 0.03)',
+    ambientAccent: 'rgba(82, 82, 91, 0.03)',
+    backgroundElement: '#E9E9EE',
+    backgroundSelected: '#DCDCE3',
+    textSecondary: '#52525B',
+    card: 'rgba(255, 255, 255, 0.94)',
     cardSolid: '#FFFFFF',
-    glassHighlight: 'rgba(255, 255, 255, 0.92)',
-    border: 'rgba(15, 23, 42, 0.10)',
-    inputBg: 'rgba(241, 245, 249, 0.94)',
-    // Ordinary calm iOS blue with minimal gradient stops
-    primary: '#2563EB',
-    primaryTop: '#3574F2',
-    primaryBottom: '#1D4ED8',
+    glassHighlight: 'rgba(255, 255, 255, 0.96)',
+    border: 'rgba(9, 9, 11, 0.11)',
+    inputBg: 'rgba(244, 244, 246, 0.96)',
+    // Black primary action & accents on white surfaces
+    primary: '#09090B',
+    primaryTop: '#27272A',
+    primaryBottom: '#000000',
     primaryText: '#FFFFFF',
-    primaryBg: 'rgba(37, 99, 235, 0.10)',
-    // Harmonious Ocean Cerulean secondary color extracted from app logo theme
-    secondary: '#0891B2',
-    secondaryBg: 'rgba(8, 145, 178, 0.11)',
-    secondaryBorder: 'rgba(8, 145, 178, 0.28)',
+    primaryBg: 'rgba(9, 9, 11, 0.08)',
+    // Charcoal monochrome secondary
+    secondary: '#27272A',
+    secondaryBg: 'rgba(24, 24, 27, 0.07)',
+    secondaryBorder: 'rgba(24, 24, 27, 0.20)',
     secondaryText: '#FFFFFF',
-    // Unique deep midnight-cobalt bottom dock (from logo cart base)
-    tabBarBg: '#0B245E',
-    tabBarBorder: '#1E3A8A',
-    tabBarActiveBg: '#2563EB',
-    tabBarActiveBorder: '#22D3EE',
-    tabBarText: '#CBD5E1',
-    tabBarActiveText: '#FFFFFF',
-    // Frosted iOS glassy header card
-    heroBg: 'rgba(255, 255, 255, 0.90)',
-    heroBorder: 'rgba(8, 145, 178, 0.24)',
-    heroText: '#0F172A',
-    heroTextSecondary: '#475569',
-    heroPillBg: 'rgba(241, 245, 249, 0.94)',
-    accent: '#0891B2',
-    accentBg: 'rgba(8, 145, 178, 0.11)',
-    weight: '#475569',
-    weightBg: 'rgba(71, 85, 105, 0.10)',
-    // Green only for Cash (no dollar icon)
-    cashGreen: '#1E7A44',
-    cashGreenBg: 'rgba(30, 122, 68, 0.12)',
-    cashGreenBorder: 'rgba(30, 122, 68, 0.30)',
-    // GPay pill surface matching uploaded G Pay mark
-    gpayBg: 'rgba(95, 99, 104, 0.08)',
-    gpayBorder: 'rgba(95, 99, 104, 0.24)',
-    gpayText: '#5F6368',
-    success: '#1E7A44',
-    successBg: 'rgba(30, 122, 68, 0.11)',
+    // Black bottom dock with crisp white active state
+    tabBarBg: '#0B0B0E',
+    tabBarBorder: 'rgba(255, 255, 255, 0.14)',
+    tabBarActiveBg: '#FFFFFF',
+    tabBarActiveBorder: '#FFFFFF',
+    tabBarText: 'rgba(255, 255, 255, 0.78)',
+    tabBarActiveText: '#09090B',
+    tabBarIdleBg: 'rgba(255, 255, 255, 0.10)',
+    tabBarIdleBorder: 'rgba(255, 255, 255, 0.18)',
+    // Header & Hero surfaces (Dark Gray banner on light app)
+    heroBg: 'rgba(255, 255, 255, 0.94)',
+    heroBorder: 'rgba(9, 9, 11, 0.14)',
+    heroText: '#09090B',
+    heroTextSecondary: '#52525B',
+    heroPillBg: 'rgba(244, 244, 246, 0.96)',
+    heroSurface: '#27272A',
+    heroSurfaceBorder: 'rgba(255, 255, 255, 0.16)',
+    heroDescBg: 'rgba(255, 255, 255, 0.09)',
+    heroOnSurface: '#FFFFFF',
+    heroOnSurfaceMuted: 'rgba(255, 255, 255, 0.80)',
+    heroGlassPillBg: 'rgba(255, 255, 255, 0.12)',
+    heroGlassPillBorder: 'rgba(255, 255, 255, 0.24)',
+    heroHighlightBg: '#FFFFFF',
+    heroHighlightText: '#09090B',
+    accent: '#18181B',
+    accentBg: 'rgba(24, 24, 27, 0.08)',
+    weight: '#3F3F46',
+    weightBg: 'rgba(63, 63, 70, 0.10)',
+    // Semantic financial colors
+    cashGreen: '#167A40',
+    cashGreenBg: 'rgba(22, 122, 64, 0.11)',
+    cashGreenBorder: 'rgba(22, 122, 64, 0.28)',
+    gpayBg: 'rgba(82, 82, 91, 0.08)',
+    gpayBorder: 'rgba(82, 82, 91, 0.24)',
+    gpayText: '#3F3F46',
+    success: '#167A40',
+    successBg: 'rgba(22, 122, 64, 0.11)',
     danger: '#DC2626',
     dangerBg: 'rgba(220, 38, 38, 0.10)',
     warning: '#B45309',
     warningBg: 'rgba(180, 83, 9, 0.11)',
   },
-} as const;
+  // Dark theme: layered Black & Charcoal monochrome suited to surrounding surfaces
+  dark: {
+    text: '#FAFAFA',
+    background: '#09090B',
+    ambientTop: 'rgba(255, 255, 255, 0.03)',
+    ambientBottom: 'rgba(255, 255, 255, 0.02)',
+    ambientAccent: 'rgba(161, 161, 170, 0.02)',
+    backgroundElement: '#24242D',
+    backgroundSelected: '#2F2F3B',
+    textSecondary: '#A1A1AA',
+    card: '#18181E',
+    cardSolid: '#18181E',
+    glassHighlight: 'rgba(255, 255, 255, 0.04)',
+    border: 'rgba(255, 255, 255, 0.10)',
+    inputBg: '#101014',
+    // Crisp White primary action & accents on dark surfaces
+    primary: '#FAFAFA',
+    primaryTop: '#FFFFFF',
+    primaryBottom: '#E4E4E7',
+    primaryText: '#09090B',
+    primaryBg: 'rgba(255, 255, 255, 0.09)',
+    // Soft silver monochrome secondary
+    secondary: '#E4E4E7',
+    secondaryBg: 'rgba(255, 255, 255, 0.07)',
+    secondaryBorder: 'rgba(255, 255, 255, 0.14)',
+    secondaryText: '#09090B',
+    // Deep charcoal dock with crisp white active pill
+    tabBarBg: '#121216',
+    tabBarBorder: 'rgba(255, 255, 255, 0.10)',
+    tabBarActiveBg: '#FAFAFA',
+    tabBarActiveBorder: '#FAFAFA',
+    tabBarText: 'rgba(255, 255, 255, 0.72)',
+    tabBarActiveText: '#09090B',
+    tabBarIdleBg: 'rgba(255, 255, 255, 0.06)',
+    tabBarIdleBorder: 'rgba(255, 255, 255, 0.11)',
+    // Header & Hero surfaces (Light Gray banner on dark app)
+    heroBg: '#18181E',
+    heroBorder: 'rgba(255, 255, 255, 0.10)',
+    heroText: '#FAFAFA',
+    heroTextSecondary: '#A1A1AA',
+    heroPillBg: '#101014',
+    heroSurface: '#D4D4D8',
+    heroSurfaceBorder: 'rgba(9, 9, 11, 0.14)',
+    heroDescBg: 'rgba(9, 9, 11, 0.06)',
+    heroOnSurface: '#09090B',
+    heroOnSurfaceMuted: '#3F3F46',
+    heroGlassPillBg: 'rgba(9, 9, 11, 0.07)',
+    heroGlassPillBorder: 'rgba(9, 9, 11, 0.16)',
+    heroHighlightBg: '#18181E',
+    heroHighlightText: '#FAFAFA',
+    accent: '#FAFAFA',
+    accentBg: 'rgba(255, 255, 255, 0.08)',
+    weight: '#D4D4D8',
+    weightBg: 'rgba(212, 212, 216, 0.10)',
+    // Semantic financial colors tuned for dark surfaces
+    cashGreen: '#4ADE80',
+    cashGreenBg: 'rgba(34, 197, 94, 0.12)',
+    cashGreenBorder: 'rgba(34, 197, 94, 0.28)',
+    gpayBg: 'rgba(255, 255, 255, 0.07)',
+    gpayBorder: 'rgba(255, 255, 255, 0.16)',
+    gpayText: '#E4E4E7',
+    success: '#4ADE80',
+    successBg: 'rgba(34, 197, 94, 0.12)',
+    danger: '#F87171',
+    dangerBg: 'rgba(239, 68, 68, 0.13)',
+    warning: '#FBBF24',
+    warningBg: 'rgba(245, 158, 11, 0.13)',
+  },
+};
 
-export type ThemeColor = keyof typeof Colors.light;
+export type ThemeColor = keyof ThemePalette;
 
 export const FontFamily = {
   regular: 'PlusJakartaSans_400Regular',
@@ -112,18 +254,18 @@ export const Fonts = Platform.select({
 
 export const IosShadow = Platform.select({
   ios: {
-    shadowColor: '#0F172A',
+    shadowColor: '#000000',
     shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.08,
+    shadowOpacity: 0.10,
     shadowRadius: 14,
   },
   android: {
     elevation: 3,
   },
   default: {
-    shadowColor: '#0F172A',
+    shadowColor: '#000000',
     shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.08,
+    shadowOpacity: 0.10,
     shadowRadius: 14,
   },
 });

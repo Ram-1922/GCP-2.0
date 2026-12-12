@@ -78,6 +78,39 @@ function normalizePhoneNumber(raw) {
   return safeString(raw).replace(/\D/g, '');
 }
 
+const COUNTRY_PHONE_RULES = {
+  '+91': { min: 10, max: 10, name: 'India' },
+  '+1': { min: 10, max: 10, name: 'US/Canada' },
+  '+44': { min: 10, max: 10, name: 'UK' },
+  '+971': { min: 9, max: 9, name: 'UAE' },
+  '+65': { min: 8, max: 8, name: 'Singapore' },
+  '+60': { min: 9, max: 10, name: 'Malaysia' },
+  '+966': { min: 9, max: 9, name: 'Saudi Arabia' },
+  '+61': { min: 9, max: 9, name: 'Australia' },
+  '+94': { min: 9, max: 9, name: 'Sri Lanka' },
+  '+880': { min: 10, max: 10, name: 'Bangladesh' },
+  '+977': { min: 10, max: 10, name: 'Nepal' },
+  '+49': { min: 10, max: 11, name: 'Germany' },
+  '+33': { min: 9, max: 9, name: 'France' },
+  '+81': { min: 10, max: 10, name: 'Japan' },
+};
+
+function validateCountryPhoneNumber(countryCode, phoneNumber) {
+  const rule = COUNTRY_PHONE_RULES[countryCode];
+  if (rule) {
+    if (phoneNumber.length < rule.min || phoneNumber.length > rule.max) {
+      const reqText =
+        rule.min === rule.max ? `exactly ${rule.min} digits` : `${rule.min}-${rule.max} digits`;
+      return `Phone number for ${rule.name} (${countryCode}) must be ${reqText}.`;
+    }
+    return null;
+  }
+  if (phoneNumber.length < 7 || phoneNumber.length > 15) {
+    return 'Please enter a valid phone number (7-15 digits).';
+  }
+  return null;
+}
+
 function normalizeEmail(raw) {
   return safeString(raw).trim().toLowerCase();
 }
@@ -182,8 +215,9 @@ router.post('/request-otp', otpRequestLimiter, async (req, res) => {
     if (!isValidEmail(email)) {
       return res.status(400).json({ error: 'Please enter a valid email address.' });
     }
-    if (phoneNumber.length < 6 || phoneNumber.length > 15) {
-      return res.status(400).json({ error: 'Please enter a valid phone number.' });
+    const phoneError = validateCountryPhoneNumber(countryCode, phoneNumber);
+    if (phoneError) {
+      return res.status(400).json({ error: phoneError });
     }
     if (password.length < 6) {
       return res.status(400).json({ error: 'Password must be at least 6 characters.' });
@@ -232,8 +266,11 @@ router.post('/verify-otp-register', authVerifyLimiter, async (req, res) => {
     const password = safeString(req.body.password);
     const otp = safeString(req.body.otp).trim();
 
-    if (!name || !isValidEmail(email) || phoneNumber.length < 6 || password.length < 6 || !otp) {
-      return res.status(400).json({ error: 'All registration fields and email OTP are required.' });
+    const phoneError = validateCountryPhoneNumber(countryCode, phoneNumber);
+    if (!name || !isValidEmail(email) || phoneError || password.length < 6 || !otp) {
+      return res.status(400).json({
+        error: phoneError || 'All registration fields and email OTP are required.',
+      });
     }
 
     const check = await verifyStoredEmailOtp(email, 'register', otp);
@@ -562,8 +599,9 @@ router.patch('/profile', requireAuth, async (req, res) => {
       const nextNum = normalizePhoneNumber(
         typeof phoneNumber === 'string' ? phoneNumber : req.user.phoneNumber
       );
-      if (nextNum.length < 6 || nextNum.length > 15) {
-        return res.status(400).json({ error: 'Please enter a valid phone number.' });
+      const phoneError = validateCountryPhoneNumber(nextCc, nextNum);
+      if (phoneError) {
+        return res.status(400).json({ error: phoneError });
       }
       const nextFull = `${nextCc}${nextNum}`;
       if (nextFull !== req.user.fullPhone) {

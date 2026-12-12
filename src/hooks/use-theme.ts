@@ -1,5 +1,7 @@
-import { Colors } from '@/constants/theme';
+import { useThemeMode } from '@/context/ThemeContext';
 
 export function useTheme() {
-  return Colors.light;
+  return useThemeMode().theme;
 }
+
+export { useThemeMode };

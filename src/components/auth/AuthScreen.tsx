@@ -2,7 +2,6 @@ import { Image } from 'expo-image';
 import { useState } from 'react';
 import {
   ActivityIndicator,
-  ImageBackground,
   KeyboardAvoidingView,
   Linking,
   Platform,
@@ -15,13 +14,23 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { CountryCodeModal, getCountryFlag } from '@/components/menu/CountryCodeModal';
+import { AmbientBackground } from '@/components/AmbientBackground';
+import {
+  CountryCodeModal,
+  getCountryFlag,
+  getPhoneDigitRule,
+  sanitizePhoneDigits,
+  validatePhoneDigits,
+} from '@/components/menu/CountryCodeModal';
 import { BlueGradientButton } from '@/components/ui/BlueGradientButton';
+import { OtpCodeInput } from '@/components/ui/OtpCodeInput';
 import { PasswordInput } from '@/components/ui/PasswordInput';
-import { FontFamily, IosShadow, MaxContentWidth, Radii, Spacing } from '@/constants/theme';
+import { ThemeToggleButton } from '@/components/ui/ThemeToggleButton';
+import { FontFamily, Radii, Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
 import { useKeyboardInset } from '@/hooks/use-keyboard-inset';
-import { useTheme } from '@/hooks/use-theme';
+import { useResponsive } from '@/hooks/use-responsive';
+import { useTheme, useThemeMode } from '@/hooks/use-theme';
 import {
   loginWithPassword,
   requestForgotPasswordOtp,
@@ -31,12 +40,13 @@ import {
 } from '@/services/api';
 
 const APP_LOGO = require('@/assets/images/app-logo.png');
-const AUTH_BG = require('@/assets/images/auth-bg.png');
 
 type AuthMode = 'signin' | 'register';
 
 export function AuthScreen() {
   const theme = useTheme();
+  const { isDark } = useThemeMode();
+  const { horizontalPadding } = useResponsive();
   const { completeAuth, backendStatus, retryBackendConnection } = useAuth();
   const safeAreaInsets = useSafeAreaInsets();
   const keyboardHeight = useKeyboardInset();
@@ -123,7 +133,8 @@ export function AuthScreen() {
 
   const handleResetPassword = async () => {
     resetMessages();
-    if (!resetOtpCode.trim()) {
+    const cleanedOtp = resetOtpCode.replace(/\D/g, '');
+    if (cleanedOtp.length !== 6) {
       setError('Please enter the 6-digit OTP sent to your email.');
       return;
     }
@@ -140,7 +151,7 @@ export function AuthScreen() {
     try {
       const res = await resetPasswordWithOtp({
         email: resetEmail.trim(),
-        otp: resetOtpCode.trim(),
+        otp: cleanedOtp,
         newPassword: resetNewPassword,
       });
       setIdentifier(resetEmail.trim());
@@ -170,8 +181,9 @@ export function AuthScreen() {
       setError('Please enter a valid email address.');
       return;
     }
-    if (regPhone.replace(/\D/g, '').length < 6) {
-      setError('Please enter a valid phone number.');
+    const phoneCheck = validatePhoneDigits(regPhone, regCountryCode);
+    if (!phoneCheck.valid) {
+      setError(phoneCheck.error || 'Please enter a valid phone number.');
       return;
     }
     if (regPassword.length < 6) {
@@ -186,7 +198,7 @@ export function AuthScreen() {
         shopName: shopName.trim(),
         email: email.trim(),
         countryCode: regCountryCode,
-        phoneNumber: regPhone.trim(),
+        phoneNumber: phoneCheck.digits,
         password: regPassword,
       });
       setRegOtpSent(true);
@@ -202,8 +214,14 @@ export function AuthScreen() {
 
   const handleVerifyRegisterOtp = async () => {
     resetMessages();
-    if (!regOtpCode.trim()) {
+    const cleanedOtp = regOtpCode.replace(/\D/g, '');
+    if (cleanedOtp.length !== 6) {
       setError('Please enter the 6-digit email verification OTP.');
+      return;
+    }
+    const phoneCheck = validatePhoneDigits(regPhone, regCountryCode);
+    if (!phoneCheck.valid) {
+      setError(phoneCheck.error || 'Please enter a valid phone number.');
       return;
     }
 
@@ -214,9 +232,9 @@ export function AuthScreen() {
         shopName: shopName.trim(),
         email: email.trim(),
         countryCode: regCountryCode,
-        phoneNumber: regPhone.trim(),
+        phoneNumber: phoneCheck.digits,
         password: regPassword,
-        otp: regOtpCode.trim(),
+        otp: cleanedOtp,
       });
       await completeAuth(res.token, res.user);
     } catch (err) {
@@ -227,16 +245,8 @@ export function AuthScreen() {
   };
 
   return (
-    <ImageBackground source={AUTH_BG} style={styles.screen} resizeMode="cover">
-      <View
-        style={[
-          styles.bgOverlay,
-          {
-            backgroundColor: 'rgba(255, 255, 255, 0.04)',
-          },
-        ]}
-      />
-      <View style={{ height: safeAreaInsets.top }} />
+    <View style={[styles.screen, { backgroundColor: theme.background }]}>
+      <AmbientBackground />
       <KeyboardAvoidingView
         style={[
           styles.flexContainer,
@@ -251,38 +261,65 @@ export function AuthScreen() {
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="interactive"
           automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
-          contentContainerStyle={[
-            styles.content,
-            {
-              justifyContent: keyboardHeight > 0 ? 'flex-start' : 'center',
-              paddingTop: Spacing.two,
-              paddingBottom:
-                keyboardHeight > 0 ? Spacing.four : safeAreaInsets.bottom + Spacing.five,
-            },
-          ]}>
-          <View style={styles.heroCard}>
+          contentContainerStyle={styles.content}>
+          <View
+            style={[
+              styles.heroCard,
+              {
+                backgroundColor: theme.heroSurface,
+                paddingTop: safeAreaInsets.top + Spacing.two,
+                paddingHorizontal: horizontalPadding,
+              },
+            ]}>
             <View style={styles.heroTop}>
-              <View style={styles.logoFrame}>
+              <View style={[styles.logoFrame, { borderColor: theme.heroGlassPillBorder }]}>
                 <Image source={APP_LOGO} style={styles.logoImage} contentFit="contain" />
               </View>
               <View style={styles.heroTextCol}>
-                <View style={styles.heroEyebrowPill}>
-                  <View style={styles.heroEyebrowDot} />
-                  <Text style={styles.heroEyebrow}>CLOUD SYNC & COLLABORATION</Text>
+                <View
+                  style={[
+                    styles.heroEyebrowPill,
+                    {
+                      backgroundColor: theme.heroGlassPillBg,
+                      borderColor: theme.heroGlassPillBorder,
+                    },
+                  ]}>
+                  <View style={[styles.heroEyebrowDot, { backgroundColor: theme.heroOnSurface }]} />
+                  <Text style={[styles.heroEyebrow, { color: theme.heroOnSurface }]}>
+                    CLOUD SYNC & COLLABORATION
+                  </Text>
                 </View>
-                <Text style={styles.heroTitle}>GCP-2.0</Text>
+                <Text style={[styles.heroTitle, { color: theme.heroOnSurface }]}>GCP-2.0</Text>
               </View>
+              <ThemeToggleButton variant="hero" />
             </View>
-            <View style={styles.heroDescBox}>
-              <Text style={styles.heroSub}>
+            <View
+              style={[
+                styles.heroDescBox,
+                {
+                  backgroundColor: theme.heroDescBg,
+                  borderColor: theme.heroSurfaceBorder,
+                  borderLeftColor: theme.heroOnSurface,
+                },
+              ]}>
+              <Text style={[styles.heroSub, { color: theme.heroOnSurfaceMuted }]}>
                 Sign in with your password, or create a verified account via Email OTP to sync
                 checklists and collaborate with connected partners.
               </Text>
             </View>
             {backendStatus === 'connecting' ? (
-              <View style={styles.serverStatusBanner}>
-                <ActivityIndicator size="small" color="#67E8F9" />
-                <Text style={styles.serverStatusText}>Connecting to server...</Text>
+              <View
+                style={[
+                  styles.serverStatusBanner,
+                  {
+                    backgroundColor: theme.heroGlassPillBg,
+                    borderColor: theme.heroGlassPillBorder,
+                  },
+                ]}>
+                <ActivityIndicator size="small" color={theme.heroOnSurface} />
+                <Text style={[styles.serverStatusText, { color: theme.heroOnSurface }]}>
+                  Connecting to server...
+                </Text>
               </View>
             ) : backendStatus === 'offline' ? (
               <Pressable
@@ -303,13 +340,20 @@ export function AuthScreen() {
         <View
           style={[
             styles.card,
-            IosShadow,
-            { backgroundColor: theme.card, borderColor: theme.border },
+            {
+              backgroundColor: theme.card,
+              paddingHorizontal: horizontalPadding,
+              paddingBottom:
+                keyboardHeight > 0 ? Spacing.four : Math.max(safeAreaInsets.bottom + Spacing.four, Spacing.five),
+            },
           ]}>
           <View
             style={[
               styles.modeTabs,
-              { backgroundColor: theme.backgroundElement, borderColor: theme.border },
+              {
+                backgroundColor: isDark ? theme.inputBg : theme.backgroundElement,
+                borderColor: theme.border,
+              },
             ]}>
             <Pressable
               onPress={() => {
@@ -320,8 +364,8 @@ export function AuthScreen() {
               style={[
                 styles.modeTabBtn,
                 authMode === 'signin' && {
-                  backgroundColor: theme.cardSolid,
-                  borderColor: theme.primary,
+                  backgroundColor: isDark ? theme.backgroundElement : theme.cardSolid,
+                  borderColor: isDark ? 'rgba(255, 255, 255, 0.22)' : theme.primary,
                   borderWidth: 1,
                 },
               ]}>
@@ -346,8 +390,8 @@ export function AuthScreen() {
               style={[
                 styles.modeTabBtn,
                 authMode === 'register' && {
-                  backgroundColor: theme.cardSolid,
-                  borderColor: theme.secondary,
+                  backgroundColor: isDark ? theme.backgroundElement : theme.cardSolid,
+                  borderColor: isDark ? 'rgba(255, 255, 255, 0.22)' : theme.secondary,
                   borderWidth: 1,
                 },
               ]}>
@@ -488,24 +532,14 @@ export function AuthScreen() {
                       <Text style={[styles.label, { color: theme.textSecondary }]}>
                         6-Digit Email OTP
                       </Text>
-                      <TextInput
+                      <OtpCodeInput
                         value={resetOtpCode}
                         onChangeText={(v) => {
                           setResetOtpCode(v);
                           resetMessages();
                         }}
-                        placeholder="Enter 6-digit OTP from email"
-                        placeholderTextColor={theme.textSecondary}
-                        keyboardType="number-pad"
-                        maxLength={6}
-                        style={[
-                          styles.input,
-                          {
-                            backgroundColor: theme.inputBg,
-                            color: theme.text,
-                            borderColor: theme.border,
-                          },
-                        ]}
+                        editable={!loading}
+                        hasError={Boolean(error)}
                       />
                       {resetDevOtp ? (
                         <Pressable
@@ -724,41 +758,68 @@ export function AuthScreen() {
                   </View>
 
                   <View style={styles.field}>
-                    <Text style={[styles.label, { color: theme.textSecondary }]}>
-                      Phone Number with Country Code *
-                    </Text>
-                    <View style={styles.phoneRow}>
-                      <Pressable
-                        onPress={() => setShowRegCountryPicker(true)}
-                        style={[
-                          styles.ccBtn,
-                          { backgroundColor: theme.inputBg, borderColor: theme.border },
-                        ]}>
-                        <Text style={styles.ccFlag}>{getCountryFlag(regCountryCode)}</Text>
-                        <Text style={[styles.ccText, { color: theme.text }]}>
-                          {regCountryCode} ▾
-                        </Text>
-                      </Pressable>
-                      <TextInput
-                        value={regPhone}
-                        onChangeText={(v) => {
-                          setRegPhone(v);
-                          resetMessages();
-                        }}
-                        placeholder="9876543210"
-                        placeholderTextColor={theme.textSecondary}
-                        keyboardType="phone-pad"
-                        style={[
-                          styles.input,
-                          styles.phoneInput,
-                          {
-                            backgroundColor: theme.inputBg,
-                            color: theme.text,
-                            borderColor: theme.border,
-                          },
-                        ]}
-                      />
-                    </View>
+                    {(() => {
+                      const phoneRule = getPhoneDigitRule(regCountryCode);
+                      const digitCount = regPhone.length;
+                      const isLengthValid =
+                        digitCount >= phoneRule.minDigits && digitCount <= phoneRule.maxDigits;
+                      return (
+                        <>
+                          <View style={styles.phoneLabelRow}>
+                            <Text style={[styles.label, { color: theme.textSecondary }]}>
+                              Phone Number *
+                            </Text>
+                            <Text
+                              style={[
+                                styles.digitCountText,
+                                {
+                                  color:
+                                    digitCount === 0
+                                      ? theme.textSecondary
+                                      : isLengthValid
+                                        ? theme.success
+                                        : theme.warning,
+                                },
+                              ]}>
+                              {digitCount}/{phoneRule.label}
+                            </Text>
+                          </View>
+                          <View style={styles.phoneRow}>
+                            <Pressable
+                              onPress={() => setShowRegCountryPicker(true)}
+                              style={[
+                                styles.ccBtn,
+                                { backgroundColor: theme.inputBg, borderColor: theme.border },
+                              ]}>
+                              <Text style={styles.ccFlag}>{getCountryFlag(regCountryCode)}</Text>
+                              <Text style={[styles.ccText, { color: theme.text }]}>
+                                {regCountryCode} ▾
+                              </Text>
+                            </Pressable>
+                            <TextInput
+                              value={regPhone}
+                              onChangeText={(v) => {
+                                setRegPhone(sanitizePhoneDigits(v, regCountryCode));
+                                resetMessages();
+                              }}
+                              placeholder={phoneRule.placeholder}
+                              placeholderTextColor={theme.textSecondary}
+                              keyboardType="number-pad"
+                              maxLength={phoneRule.maxDigits}
+                              style={[
+                                styles.input,
+                                styles.phoneInput,
+                                {
+                                  backgroundColor: theme.inputBg,
+                                  color: theme.text,
+                                  borderColor: theme.border,
+                                },
+                              ]}
+                            />
+                          </View>
+                        </>
+                      );
+                    })()}
                   </View>
 
                   <View style={styles.field}>
@@ -814,24 +875,14 @@ export function AuthScreen() {
                     <Text style={[styles.label, { color: theme.textSecondary }]}>
                       6-Digit Email OTP
                     </Text>
-                    <TextInput
+                    <OtpCodeInput
                       value={regOtpCode}
                       onChangeText={(v) => {
                         setRegOtpCode(v);
                         resetMessages();
                       }}
-                      placeholder="Enter 6-digit Email OTP"
-                      placeholderTextColor={theme.textSecondary}
-                      keyboardType="number-pad"
-                      maxLength={6}
-                      style={[
-                        styles.input,
-                        {
-                          backgroundColor: theme.inputBg,
-                          color: theme.text,
-                          borderColor: theme.border,
-                        },
-                      ]}
+                      editable={!loading}
+                      hasError={Boolean(error)}
                     />
                   </View>
 
@@ -913,24 +964,21 @@ export function AuthScreen() {
       <CountryCodeModal
         visible={showRegCountryPicker}
         selectedCode={regCountryCode}
-        onSelect={setRegCountryCode}
+        onSelect={(nextCode) => {
+          setRegCountryCode(nextCode);
+          setRegPhone((prev) => sanitizePhoneDigits(prev, nextCode));
+          resetMessages();
+        }}
         onClose={() => setShowRegCountryPicker(false)}
       />
       </KeyboardAvoidingView>
-    </ImageBackground>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-  },
-  bgOverlay: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
   },
   flexContainer: {
     flex: 1,
@@ -941,16 +989,14 @@ const styles = StyleSheet.create({
   },
   content: {
     flexGrow: 1,
-    justifyContent: 'center',
+    justifyContent: 'flex-start',
     width: '100%',
-    maxWidth: MaxContentWidth,
-    alignSelf: 'center',
-    paddingHorizontal: Spacing.three,
-    gap: Spacing.three,
   },
   heroCard: {
-    paddingVertical: Spacing.one,
-    paddingHorizontal: 2,
+    width: '100%',
+    paddingBottom: Spacing.three,
+    borderRadius: 0,
+    borderWidth: 0,
     gap: 10,
   },
   heroTop: {
@@ -986,35 +1032,27 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 6,
-    backgroundColor: 'rgba(8, 145, 178, 0.34)',
     borderWidth: 1,
-    borderColor: 'rgba(103, 232, 249, 0.45)',
   },
   heroEyebrowDot: {
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: '#67E8F9',
   },
   heroEyebrow: {
     fontFamily: FontFamily.bold,
     fontSize: 9.5,
     letterSpacing: 0.7,
-    color: '#ECFEFF',
   },
   heroTitle: {
     fontFamily: FontFamily.extrabold,
     fontSize: 24,
     letterSpacing: -0.5,
-    color: '#FFFFFF',
   },
   heroDescBox: {
     borderRadius: Radii.inner,
-    backgroundColor: 'rgba(8, 22, 54, 0.42)',
     borderWidth: 1,
-    borderColor: 'rgba(148, 163, 184, 0.28)',
     borderLeftWidth: 3,
-    borderLeftColor: '#22D3EE',
     paddingHorizontal: 12,
     paddingVertical: 9,
   },
@@ -1022,7 +1060,6 @@ const styles = StyleSheet.create({
     fontFamily: FontFamily.medium,
     fontSize: 12.5,
     lineHeight: 18,
-    color: 'rgba(241, 245, 249, 0.94)',
   },
   serverStatusBanner: {
     flexDirection: 'row',
@@ -1031,9 +1068,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: Radii.inner,
-    backgroundColor: 'rgba(15, 23, 42, 0.58)',
     borderWidth: 1,
-    borderColor: 'rgba(103, 232, 249, 0.4)',
   },
   serverStatusOffline: {
     backgroundColor: 'rgba(127, 29, 29, 0.65)',
@@ -1052,9 +1087,11 @@ const styles = StyleSheet.create({
     color: '#F8FAFC',
   },
   card: {
-    borderRadius: Radii.card,
-    borderWidth: 1,
-    padding: Spacing.three + 2,
+    width: '100%',
+    flexGrow: 1,
+    borderRadius: 0,
+    borderWidth: 0,
+    paddingTop: Spacing.three + 4,
     gap: 14,
   },
   modeTabs: {
@@ -1116,6 +1153,16 @@ const styles = StyleSheet.create({
   phoneRow: {
     flexDirection: 'row',
     gap: 8,
+  },
+  phoneLabelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  digitCountText: {
+    fontFamily: FontFamily.bold,
+    fontSize: 11,
   },
   ccBtn: {
     height: 46,

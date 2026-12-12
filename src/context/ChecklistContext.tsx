@@ -9,9 +9,11 @@ import {
   useRef,
   useState,
 } from 'react';
+import { AppState } from 'react-native';
 import { Alert } from 'react-native';
 
 import { useAuth } from '@/context/AuthContext';
+import { useNetwork } from '@/context/NetworkContext';
 import {
   apiAddItem,
   apiAddPayment,
@@ -22,7 +24,14 @@ import {
   apiUpdateItem,
   bulkSyncOwnChecklists,
   fetchWorkspaceChecklists,
+  isNetworkFailureError,
 } from '@/services/api';
+import {
+  enqueueOfflineOp,
+  getCachedOfflineQueueCount,
+  hasPendingChecklistOps,
+  loadOfflineQueue,
+} from '@/services/offline-queue';
 import {
   ActorSummary,
   Checklist,
@@ -245,6 +254,11 @@ function normalizeChecklist(raw: Partial<Checklist> | null | undefined): Checkli
 
 export function ChecklistProvider({ children }: PropsWithChildren) {
   const { user, isAuthenticated, activeWorkspaceOwnerId, activePermissions } = useAuth();
+  const {
+    isOffline,
+    flushOfflineQueueNow,
+    registerSyncCompleteListener,
+  } = useNetwork();
   const [checklists, setChecklists] = useState<Checklist[]>([]);
   const [remoteOwnChecklists, setRemoteOwnChecklists] = useState<Checklist[]>([]);
   const [activeChecklistId, setActiveChecklistId] = useState<string | null>(null);
@@ -253,41 +267,83 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
   const syncedOwnerRef = useRef<string | null>(null);
   const checklistsRef = useRef<Checklist[]>(checklists);
   checklistsRef.current = checklists;
+  const activeChecklistIdRef = useRef<string | null>(activeChecklistId);
+  activeChecklistIdRef.current = activeChecklistId;
   const ownChecklistsCountRef = useRef(0);
 
-  const storageKey = user ? `${STORAGE_KEY_V2}_${user.id}` : STORAGE_KEY_V2;
+  const ownStorageKey = user ? `${STORAGE_KEY_V2}_${user.id}` : STORAGE_KEY_V2;
+  const workspaceStorageKey = user
+    ? activeWorkspaceOwnerId
+      ? `${STORAGE_KEY_V2}_${user.id}_ws_${activeWorkspaceOwnerId}`
+      : ownStorageKey
+    : STORAGE_KEY_V2;
+
+  const persistCurrentWorkspace = useCallback(
+    (nextChecklists: Checklist[], nextActiveId: string | null) => {
+      if (!user) return;
+      const payload: StoredState = {
+        checklists: nextChecklists,
+        activeChecklistId: nextActiveId,
+      };
+      AsyncStorage.setItem(workspaceStorageKey, JSON.stringify(payload)).catch(() => {});
+    },
+    [user, workspaceStorageKey]
+  );
 
   const refreshChecklists = useCallback(async () => {
     if (!isAuthenticated || !user) return;
+    if (isOffline) return;
+
     setIsSyncing(true);
     try {
+      // Flush pending offline work BEFORE pulling from server so local edits are never overwritten.
+      const pendingOps = await loadOfflineQueue(user.id);
+      if (pendingOps.length > 0) {
+        const flushResult = await flushOfflineQueueNow(user.id);
+        if (flushResult && (flushResult.stoppedByNetwork || flushResult.remaining > 0)) {
+          return;
+        }
+      }
+
       const targetOwnerId = activeWorkspaceOwnerId;
       const remote = await fetchWorkspaceChecklists(targetOwnerId);
       const normalized = remote.checklists.map((c) => normalizeChecklist(c));
       setChecklists(normalized);
 
+      const resolvedActive =
+        activeChecklistIdRef.current &&
+        normalized.some((c) => c.id === activeChecklistIdRef.current && !c.isCompleted)
+          ? activeChecklistIdRef.current
+          : (normalized.find((c) => !c.isCompleted)?.id ?? null);
+
+      setActiveChecklistId(resolvedActive);
+      persistCurrentWorkspace(normalized, resolvedActive);
+
       if (!targetOwnerId) {
         setRemoteOwnChecklists(normalized);
         ownChecklistsCountRef.current = normalized.length;
-        AsyncStorage.setItem(
-          storageKey,
-          JSON.stringify({
-            checklists: normalized,
-            activeChecklistId: normalized.find((c) => !c.isCompleted)?.id ?? null,
-          })
-        ).catch(() => {});
       }
-
-      setActiveChecklistId((prev) => {
-        if (prev && normalized.some((c) => c.id === prev && !c.isCompleted)) return prev;
-        return normalized.find((c) => !c.isCompleted)?.id ?? null;
-      });
     } catch (error) {
       console.warn('Failed to fetch workspace checklists:', error);
     } finally {
       setIsSyncing(false);
     }
-  }, [isAuthenticated, user, activeWorkspaceOwnerId, storageKey]);
+  }, [
+    isAuthenticated,
+    user,
+    isOffline,
+    activeWorkspaceOwnerId,
+    flushOfflineQueueNow,
+    persistCurrentWorkspace,
+  ]);
+
+  useEffect(() => {
+    return registerSyncCompleteListener((result) => {
+      if (result.syncedChecklists) {
+        refreshChecklists();
+      }
+    });
+  }, [registerSyncCompleteListener, refreshChecklists]);
 
   useEffect(() => {
     let isMounted = true;
@@ -306,28 +362,33 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
 
       setIsLoaded(false);
       try {
-        // Load own cached lists first for instant startup and legacy migration
-        let localOwn: Checklist[] = [];
-        const rawUserCache = await AsyncStorage.getItem(storageKey);
-        if (rawUserCache) {
-          const parsed = JSON.parse(rawUserCache) as Partial<StoredState> | null;
+        // 1. Load cached lists for the active workspace immediately (works 100% offline).
+        let localWorkspaceLists: Checklist[] = [];
+        let localSavedActiveId: string | null = null;
+        const rawWorkspaceCache = await AsyncStorage.getItem(workspaceStorageKey);
+        if (rawWorkspaceCache) {
+          const parsed = JSON.parse(rawWorkspaceCache) as Partial<StoredState> | null;
           if (parsed && Array.isArray(parsed.checklists)) {
-            localOwn = parsed.checklists.map((c) => normalizeChecklist(c));
+            localWorkspaceLists = parsed.checklists.map((c) => normalizeChecklist(c));
+            localSavedActiveId =
+              typeof parsed.activeChecklistId === 'string' ? parsed.activeChecklistId : null;
           }
-        } else {
+        } else if (!activeWorkspaceOwnerId) {
           // Check un-scoped v2/v1 local lists once for initial migration into MongoDB Atlas
           const rawLegacyV2 = await AsyncStorage.getItem(STORAGE_KEY_V2);
           if (rawLegacyV2) {
             const parsed = JSON.parse(rawLegacyV2) as Partial<StoredState> | null;
             if (parsed && Array.isArray(parsed.checklists)) {
-              localOwn = parsed.checklists.map((c) => normalizeChecklist(c));
+              localWorkspaceLists = parsed.checklists.map((c) => normalizeChecklist(c));
+              localSavedActiveId =
+                typeof parsed.activeChecklistId === 'string' ? parsed.activeChecklistId : null;
             }
           } else {
             const rawV1 = await AsyncStorage.getItem(LEGACY_STORAGE_KEY_V1);
             if (rawV1) {
               const parsedItems = JSON.parse(rawV1);
               if (Array.isArray(parsedItems) && parsedItems.length > 0) {
-                localOwn = [
+                localWorkspaceLists = [
                   normalizeChecklist({
                     id: generateId(),
                     title: 'My Store Checklist',
@@ -345,29 +406,69 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
           }
         }
 
-        if (!activeWorkspaceOwnerId && isMounted && localOwn.length > 0) {
-          setChecklists(localOwn);
-          setRemoteOwnChecklists(localOwn);
-          ownChecklistsCountRef.current = localOwn.length;
+        if (isMounted && localWorkspaceLists.length > 0) {
+          setChecklists(localWorkspaceLists);
+          const restoredActive =
+            localSavedActiveId &&
+            localWorkspaceLists.some((c) => c.id === localSavedActiveId && !c.isCompleted)
+              ? localSavedActiveId
+              : (localWorkspaceLists.find((c) => !c.isCompleted)?.id ?? null);
+          setActiveChecklistId(restoredActive);
+          if (!activeWorkspaceOwnerId) {
+            setRemoteOwnChecklists(localWorkspaceLists);
+            ownChecklistsCountRef.current = localWorkspaceLists.length;
+          }
         }
 
-        // Sync local lists to MongoDB Atlas once per user session if needed
+        // Also preload cached ownChecklists if starting in a connector workspace
+        if (activeWorkspaceOwnerId && ownChecklistsCountRef.current === 0) {
+          AsyncStorage.getItem(ownStorageKey)
+            .then((rawOwn) => {
+              if (!rawOwn || !isMounted) return;
+              const parsed = JSON.parse(rawOwn) as Partial<StoredState> | null;
+              if (parsed && Array.isArray(parsed.checklists)) {
+                const ownNorm = parsed.checklists.map((c) => normalizeChecklist(c));
+                setRemoteOwnChecklists(ownNorm);
+                ownChecklistsCountRef.current = ownNorm.length;
+              }
+            })
+            .catch(() => {});
+        }
+
+        // If offline, stop here and keep local offline cache intact.
+        if (isOffline) {
+          return;
+        }
+
+        // 2. Flush any pending offline queue operations BEFORE fetching from MongoDB Atlas
+        const pendingOps = await loadOfflineQueue(user.id);
+        if (pendingOps.length > 0) {
+          const flushResult = await flushOfflineQueueNow(user.id);
+          if (flushResult && (flushResult.stoppedByNetwork || flushResult.remaining > 0)) {
+            return;
+          }
+        }
+
+        // 3. Sync legacy local lists to MongoDB Atlas once per user session if needed
         if (!activeWorkspaceOwnerId && syncedOwnerRef.current !== user.id) {
-          syncedOwnerRef.current = user.id;
-          if (localOwn.length > 0) {
-            const synced = await bulkSyncOwnChecklists(localOwn);
+          if (localWorkspaceLists.length > 0) {
+            const synced = await bulkSyncOwnChecklists(localWorkspaceLists);
+            syncedOwnerRef.current = user.id;
             const normalizedOwn = synced.checklists.map((c) => normalizeChecklist(c));
             if (isMounted) {
               setRemoteOwnChecklists(normalizedOwn);
               ownChecklistsCountRef.current = normalizedOwn.length;
               setChecklists(normalizedOwn);
-              setActiveChecklistId(normalizedOwn.find((c) => !c.isCompleted)?.id ?? null);
+              const nextActive = normalizedOwn.find((c) => !c.isCompleted)?.id ?? null;
+              setActiveChecklistId(nextActive);
+              persistCurrentWorkspace(normalizedOwn, nextActive);
             }
             return;
           }
+          syncedOwnerRef.current = user.id;
         }
 
-        // Fetch active workspace (Own or Connector) from MongoDB Atlas
+        // 4. Fetch active workspace (Own or Connector) from MongoDB Atlas
         const remote = await fetchWorkspaceChecklists(activeWorkspaceOwnerId);
         const normalized = remote.checklists.map((c) => normalizeChecklist(c));
 
@@ -391,10 +492,16 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
 
         if (isMounted) {
           setChecklists(normalized);
-          setActiveChecklistId(normalized.find((c) => !c.isCompleted)?.id ?? null);
+          const nextActive =
+            localSavedActiveId &&
+            normalized.some((c) => c.id === localSavedActiveId && !c.isCompleted)
+              ? localSavedActiveId
+              : (normalized.find((c) => !c.isCompleted)?.id ?? null);
+          setActiveChecklistId(nextActive);
+          persistCurrentWorkspace(normalized, nextActive);
         }
       } catch (error) {
-        console.warn('Failed to load checklists from Atlas:', error);
+        console.warn('Failed to load checklists from Atlas (using offline cache):', error);
       } finally {
         if (isMounted) {
           setIsLoaded(true);
@@ -407,25 +514,101 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
     return () => {
       isMounted = false;
     };
-  }, [isAuthenticated, user, activeWorkspaceOwnerId, storageKey]);
+  }, [
+    isAuthenticated,
+    user,
+    activeWorkspaceOwnerId,
+    workspaceStorageKey,
+    ownStorageKey,
+    isOffline,
+    flushOfflineQueueNow,
+    persistCurrentWorkspace,
+  ]);
 
-  // Debounced AsyncStorage persistence prevents blocking the JS thread during rapid edits.
+  // Persist workspace state to AsyncStorage quickly (and immediately when app backgrounds).
   useEffect(() => {
-    if (!isLoaded || !user || activeWorkspaceOwnerId) return;
+    if (!isLoaded || !user) return;
     const timer = setTimeout(() => {
-      const payload: StoredState = {
-        checklists,
-        activeChecklistId,
-      };
-      AsyncStorage.setItem(storageKey, JSON.stringify(payload)).catch(() => {});
-    }, 400);
+      persistCurrentWorkspace(checklists, activeChecklistId);
+    }, 150);
     return () => clearTimeout(timer);
-  }, [checklists, activeChecklistId, isLoaded, user, activeWorkspaceOwnerId, storageKey]);
+  }, [checklists, activeChecklistId, isLoaded, user, persistCurrentWorkspace]);
+
+  useEffect(() => {
+    if (!isLoaded || !user) return;
+    const sub = AppState.addEventListener('change', (nextState) => {
+      if (nextState !== 'active') {
+        persistCurrentWorkspace(checklistsRef.current, activeChecklistIdRef.current);
+      }
+    });
+    return () => sub.remove();
+  }, [isLoaded, user, persistCurrentWorkspace]);
 
   const showPermissionOrSyncError = useCallback((err: unknown) => {
     const message = err instanceof Error ? err.message : 'Unable to sync change with the server.';
     Alert.alert('Action Not Allowed', message);
   }, []);
+
+  const shouldQueueMutation = useCallback(
+    (checklistId: string) => {
+      if (!user) return false;
+      return (
+        isOffline ||
+        getCachedOfflineQueueCount(user.id) > 0 ||
+        hasPendingChecklistOps(user.id, checklistId)
+      );
+    },
+    [user, isOffline]
+  );
+
+  const dispatchMutation = useCallback(
+    <T,>(options: {
+      checklistId: string;
+      op: Parameters<typeof enqueueOfflineOp>[1];
+      apiCall: () => Promise<T>;
+      onSuccess?: (res: T) => void;
+      onServerReject?: (err: unknown) => void;
+    }) => {
+      if (!user) return;
+      const { checklistId, op, apiCall, onSuccess, onServerReject } = options;
+
+      if (shouldQueueMutation(checklistId)) {
+        enqueueOfflineOp(user.id, op)
+          .then(() => {
+            if (!isOffline) {
+              flushOfflineQueueNow(user.id).catch(() => {});
+            }
+          })
+          .catch(() => {});
+        return;
+      }
+
+      apiCall()
+        .then((res) => {
+          onSuccess?.(res);
+        })
+        .catch((err) => {
+          if (isNetworkFailureError(err)) {
+            enqueueOfflineOp(user.id, op).catch(() => {});
+            return;
+          }
+          if (onServerReject) {
+            onServerReject(err);
+          } else {
+            showPermissionOrSyncError(err);
+            refreshChecklists();
+          }
+        });
+    },
+    [
+      user,
+      shouldQueueMutation,
+      isOffline,
+      flushOfflineQueueNow,
+      showPermissionOrSyncError,
+      refreshChecklists,
+    ]
+  );
 
   const createChecklist = useCallback(
     (input: CreateChecklistInput) => {
@@ -475,7 +658,7 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
       setChecklists((prev) => [newChecklist, ...prev]);
       setActiveChecklistId(newId);
 
-      apiCreateChecklist({
+      const createPayload = {
         workspaceOwnerId: activeWorkspaceOwnerId,
         id: newId,
         title: trimmedTitle,
@@ -484,19 +667,36 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
         paymentMethod: method,
         payments: initialPayments,
         createdAt: now,
-      })
-        .then((res) => {
+      };
+
+      dispatchMutation({
+        checklistId: newId,
+        op: {
+          type: 'checklist:create',
+          checklistId: newId,
+          workspaceOwnerId: activeWorkspaceOwnerId,
+          payload: createPayload,
+        },
+        apiCall: () => apiCreateChecklist(createPayload),
+        onSuccess: (res) => {
           const synced = normalizeChecklist(res.checklist);
           setChecklists((prev) => prev.map((c) => (c.id === newId ? synced : c)));
-        })
-        .catch((err) => {
+        },
+        onServerReject: (err) => {
           setChecklists((prev) => prev.filter((c) => c.id !== newId));
           showPermissionOrSyncError(err);
-        });
+        },
+      });
 
       return newId;
     },
-    [activePermissions, activeWorkspaceOwnerId, user, showPermissionOrSyncError]
+    [
+      activePermissions,
+      activeWorkspaceOwnerId,
+      user,
+      dispatchMutation,
+      showPermissionOrSyncError,
+    ]
   );
 
   const updateChecklistDetails = useCallback(
@@ -521,16 +721,24 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
         })
       );
 
-      apiUpdateChecklist(id, {
+      const updatePayload = {
         workspaceOwnerId: activeWorkspaceOwnerId,
         title: trimmedTitle,
         paymentMethod: nextMethod,
-      }).catch((err) => {
-        showPermissionOrSyncError(err);
-        refreshChecklists();
+      };
+
+      dispatchMutation({
+        checklistId: id,
+        op: {
+          type: 'checklist:update',
+          checklistId: id,
+          workspaceOwnerId: activeWorkspaceOwnerId,
+          payload: updatePayload,
+        },
+        apiCall: () => apiUpdateChecklist(id, updatePayload),
       });
     },
-    [activeWorkspaceOwnerId, refreshChecklists, showPermissionOrSyncError]
+    [activeWorkspaceOwnerId, dispatchMutation]
   );
 
   const addPaymentToChecklist = useCallback(
@@ -571,24 +779,32 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
         })
       );
 
-      apiAddPayment(id, {
+      const paymentPayload = {
         workspaceOwnerId: activeWorkspaceOwnerId,
         id: entryId,
         amount: addedAmount,
         paymentMethod: method,
         timestamp: now,
         note,
-      })
-        .then((res) => {
+      };
+
+      dispatchMutation({
+        checklistId: id,
+        op: {
+          type: 'payment:add',
+          checklistId: id,
+          paymentId: entryId,
+          workspaceOwnerId: activeWorkspaceOwnerId,
+          payload: paymentPayload,
+        },
+        apiCall: () => apiAddPayment(id, paymentPayload),
+        onSuccess: (res) => {
           const synced = normalizeChecklist(res.checklist);
           setChecklists((prev) => prev.map((c) => (c.id === id ? synced : c)));
-        })
-        .catch((err) => {
-          showPermissionOrSyncError(err);
-          refreshChecklists();
-        });
+        },
+      });
     },
-    [activeWorkspaceOwnerId, user, refreshChecklists, showPermissionOrSyncError]
+    [activeWorkspaceOwnerId, user, dispatchMutation]
   );
 
   const selectChecklist = useCallback((id: string) => {
@@ -624,17 +840,25 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
       );
       setActiveChecklistId((currentActive) => (currentActive === id ? null : currentActive));
 
-      apiUpdateChecklist(id, {
+      const completePayload = {
         workspaceOwnerId: activeWorkspaceOwnerId,
         isCompleted: true,
         completedAt,
         categoryInBillTotals: categoryInBillTotals !== undefined ? sanitizedTotals : undefined,
-      }).catch((err) => {
-        showPermissionOrSyncError(err);
-        refreshChecklists();
+      };
+
+      dispatchMutation({
+        checklistId: id,
+        op: {
+          type: 'checklist:update',
+          checklistId: id,
+          workspaceOwnerId: activeWorkspaceOwnerId,
+          payload: completePayload,
+        },
+        apiCall: () => apiUpdateChecklist(id, completePayload),
       });
     },
-    [activeWorkspaceOwnerId, refreshChecklists, showPermissionOrSyncError]
+    [activeWorkspaceOwnerId, dispatchMutation]
   );
 
   const reopenChecklist = useCallback(
@@ -652,16 +876,24 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
       );
       setActiveChecklistId(id);
 
-      apiUpdateChecklist(id, {
+      const reopenPayload = {
         workspaceOwnerId: activeWorkspaceOwnerId,
         isCompleted: false,
         completedAt: null,
-      }).catch((err) => {
-        showPermissionOrSyncError(err);
-        refreshChecklists();
+      };
+
+      dispatchMutation({
+        checklistId: id,
+        op: {
+          type: 'checklist:update',
+          checklistId: id,
+          workspaceOwnerId: activeWorkspaceOwnerId,
+          payload: reopenPayload,
+        },
+        apiCall: () => apiUpdateChecklist(id, reopenPayload),
       });
     },
-    [activeWorkspaceOwnerId, refreshChecklists, showPermissionOrSyncError]
+    [activeWorkspaceOwnerId, dispatchMutation]
   );
 
   const reuseChecklist = useCallback(
@@ -682,12 +914,17 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
       setChecklists((prev) => prev.filter((list) => list.id !== id));
       setActiveChecklistId((currentActive) => (currentActive === id ? null : currentActive));
 
-      apiDeleteChecklist(id, activeWorkspaceOwnerId).catch((err) => {
-        showPermissionOrSyncError(err);
-        refreshChecklists();
+      dispatchMutation({
+        checklistId: id,
+        op: {
+          type: 'checklist:delete',
+          checklistId: id,
+          workspaceOwnerId: activeWorkspaceOwnerId,
+        },
+        apiCall: () => apiDeleteChecklist(id, activeWorkspaceOwnerId),
       });
     },
-    [activeWorkspaceOwnerId, refreshChecklists, showPermissionOrSyncError]
+    [activeWorkspaceOwnerId, dispatchMutation]
   );
 
   const addItem = useCallback(
@@ -743,7 +980,7 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
         )
       );
 
-      apiAddItem(checklistId, {
+      const addItemPayload = {
         workspaceOwnerId: activeWorkspaceOwnerId,
         id: itemId,
         name: trimmedName,
@@ -752,17 +989,25 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
         weightKg: validWeight,
         category,
         createdAt,
-      })
-        .then((res) => {
+      };
+
+      dispatchMutation({
+        checklistId,
+        op: {
+          type: 'item:add',
+          checklistId,
+          itemId,
+          workspaceOwnerId: activeWorkspaceOwnerId,
+          payload: addItemPayload,
+        },
+        apiCall: () => apiAddItem(checklistId, addItemPayload),
+        onSuccess: (res) => {
           const synced = normalizeChecklist(res.checklist);
           setChecklists((prev) => prev.map((c) => (c.id === checklistId ? synced : c)));
-        })
-        .catch((err) => {
-          showPermissionOrSyncError(err);
-          refreshChecklists();
-        });
+        },
+      });
     },
-    [activePermissions, activeWorkspaceOwnerId, user, refreshChecklists, showPermissionOrSyncError]
+    [activePermissions, activeWorkspaceOwnerId, user, dispatchMutation]
   );
 
   const updateItem = useCallback(
@@ -822,7 +1067,7 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
         })
       );
 
-      apiUpdateItem(checklistId, itemId, {
+      const updateItemPayload = {
         workspaceOwnerId: activeWorkspaceOwnerId,
         name: trimmedName,
         category: updates.category,
@@ -832,17 +1077,25 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
         isPurchased: updates.isPurchased,
         inBill: updates.inBill,
         price: updates.price,
-      })
-        .then((res) => {
+      };
+
+      dispatchMutation({
+        checklistId,
+        op: {
+          type: 'item:update',
+          checklistId,
+          itemId,
+          workspaceOwnerId: activeWorkspaceOwnerId,
+          payload: updateItemPayload,
+        },
+        apiCall: () => apiUpdateItem(checklistId, itemId, updateItemPayload),
+        onSuccess: (res) => {
           const synced = normalizeChecklist(res.checklist);
           setChecklists((prev) => prev.map((c) => (c.id === checklistId ? synced : c)));
-        })
-        .catch((err) => {
-          showPermissionOrSyncError(err);
-          refreshChecklists();
-        });
+        },
+      });
     },
-    [activeWorkspaceOwnerId, refreshChecklists, showPermissionOrSyncError]
+    [activeWorkspaceOwnerId, dispatchMutation]
   );
 
   const incrementQuantity = useCallback(
@@ -865,20 +1118,28 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
         })
       );
 
-      apiUpdateItem(checklistId, itemId, {
+      const incrementPayload = {
         workspaceOwnerId: activeWorkspaceOwnerId,
         quantity: nextQty,
-      })
-        .then((res) => {
+      };
+
+      dispatchMutation({
+        checklistId,
+        op: {
+          type: 'item:update',
+          checklistId,
+          itemId,
+          workspaceOwnerId: activeWorkspaceOwnerId,
+          payload: incrementPayload,
+        },
+        apiCall: () => apiUpdateItem(checklistId, itemId, incrementPayload),
+        onSuccess: (res) => {
           const synced = normalizeChecklist(res.checklist);
           setChecklists((prev) => prev.map((c) => (c.id === checklistId ? synced : c)));
-        })
-        .catch((err) => {
-          showPermissionOrSyncError(err);
-          refreshChecklists();
-        });
+        },
+      });
     },
-    [activeWorkspaceOwnerId, refreshChecklists, showPermissionOrSyncError]
+    [activeWorkspaceOwnerId, dispatchMutation]
   );
 
   const deleteItem = useCallback(
@@ -891,17 +1152,22 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
         )
       );
 
-      apiDeleteItem(checklistId, itemId, activeWorkspaceOwnerId)
-        .then((res) => {
+      dispatchMutation({
+        checklistId,
+        op: {
+          type: 'item:delete',
+          checklistId,
+          itemId,
+          workspaceOwnerId: activeWorkspaceOwnerId,
+        },
+        apiCall: () => apiDeleteItem(checklistId, itemId, activeWorkspaceOwnerId),
+        onSuccess: (res) => {
           const synced = normalizeChecklist(res.checklist);
           setChecklists((prev) => prev.map((c) => (c.id === checklistId ? synced : c)));
-        })
-        .catch((err) => {
-          showPermissionOrSyncError(err);
-          refreshChecklists();
-        });
+        },
+      });
     },
-    [activeWorkspaceOwnerId, refreshChecklists, showPermissionOrSyncError]
+    [activeWorkspaceOwnerId, dispatchMutation]
   );
 
   const markAsPurchased = useCallback(
@@ -930,23 +1196,31 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
         })
       );
 
-      apiUpdateItem(checklistId, itemId, {
+      const purchasePayload = {
         workspaceOwnerId: activeWorkspaceOwnerId,
         isPurchased: true,
         inBill,
         price: roundedPrice,
         purchasedAt,
-      })
-        .then((res) => {
+      };
+
+      dispatchMutation({
+        checklistId,
+        op: {
+          type: 'item:update',
+          checklistId,
+          itemId,
+          workspaceOwnerId: activeWorkspaceOwnerId,
+          payload: purchasePayload,
+        },
+        apiCall: () => apiUpdateItem(checklistId, itemId, purchasePayload),
+        onSuccess: (res) => {
           const synced = normalizeChecklist(res.checklist);
           setChecklists((prev) => prev.map((c) => (c.id === checklistId ? synced : c)));
-        })
-        .catch((err) => {
-          showPermissionOrSyncError(err);
-          refreshChecklists();
-        });
+        },
+      });
     },
-    [activeWorkspaceOwnerId, refreshChecklists, showPermissionOrSyncError]
+    [activeWorkspaceOwnerId, dispatchMutation]
   );
 
   const markAsUnpurchased = useCallback(
@@ -971,23 +1245,31 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
         })
       );
 
-      apiUpdateItem(checklistId, itemId, {
+      const unpurchasePayload = {
         workspaceOwnerId: activeWorkspaceOwnerId,
         isPurchased: false,
         inBill: false,
         price: null,
         purchasedAt: null,
-      })
-        .then((res) => {
+      };
+
+      dispatchMutation({
+        checklistId,
+        op: {
+          type: 'item:update',
+          checklistId,
+          itemId,
+          workspaceOwnerId: activeWorkspaceOwnerId,
+          payload: unpurchasePayload,
+        },
+        apiCall: () => apiUpdateItem(checklistId, itemId, unpurchasePayload),
+        onSuccess: (res) => {
           const synced = normalizeChecklist(res.checklist);
           setChecklists((prev) => prev.map((c) => (c.id === checklistId ? synced : c)));
-        })
-        .catch((err) => {
-          showPermissionOrSyncError(err);
-          refreshChecklists();
-        });
+        },
+      });
     },
-    [activeWorkspaceOwnerId, refreshChecklists, showPermissionOrSyncError]
+    [activeWorkspaceOwnerId, dispatchMutation]
   );
 
   const activeChecklist = useMemo(

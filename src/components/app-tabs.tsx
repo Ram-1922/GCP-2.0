@@ -1,12 +1,10 @@
 import { Image, type ImageSource } from 'expo-image';
 import { Tabs, useRouter } from 'expo-router';
-import { ImageBackground, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { FontFamily, IosShadow, Radii } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-
-const HOME_HEADER_BG = require('@/assets/images/home-header-bg.png');
 
 interface DockRoute {
   key: string;
@@ -63,27 +61,13 @@ function UniqueBottomDockBar({ state, navigation }: DockTabBarProps) {
 
   return (
     <View pointerEvents="box-none" style={styles.dockOuter}>
-      <ImageBackground
-        source={HOME_HEADER_BG}
-        resizeMode="cover"
+      <View
         style={[
           styles.dockCard,
-          IosShadow,
           {
             backgroundColor: theme.tabBarBg,
-            borderTopColor: 'rgba(103, 232, 249, 0.36)',
           },
-        ]}
-        imageStyle={styles.dockBgImage}>
-        <View
-          pointerEvents="none"
-          style={[
-            styles.dockScrim,
-            {
-              backgroundColor: 'rgba(7, 24, 68, 0.24)',
-            },
-          ]}
-        />
+        ]}>
         <View
           style={[
             styles.dockInner,
@@ -125,7 +109,10 @@ function UniqueBottomDockBar({ state, navigation }: DockTabBarProps) {
                 onLongPress={onLongPress}
                 style={({ pressed }) => [
                   styles.tabItem,
-                  isFocused ? styles.tabItemActive : styles.tabItemIdle,
+                  {
+                    backgroundColor: isFocused ? theme.tabBarActiveBg : theme.tabBarIdleBg,
+                    borderColor: isFocused ? theme.tabBarActiveBorder : theme.tabBarIdleBorder,
+                  },
                   pressed && styles.pressed,
                 ]}
                 accessibilityRole="tab"
@@ -142,7 +129,7 @@ function UniqueBottomDockBar({ state, navigation }: DockTabBarProps) {
                   style={[
                     styles.tabLabel,
                     {
-                      color: isFocused ? '#FFFFFF' : 'rgba(226, 232, 240, 0.88)',
+                      color: isFocused ? theme.tabBarActiveText : theme.tabBarText,
                       fontFamily: isFocused ? FontFamily.bold : FontFamily.medium,
                     },
                   ]}
@@ -153,7 +140,7 @@ function UniqueBottomDockBar({ state, navigation }: DockTabBarProps) {
             );
           })}
         </View>
-      </ImageBackground>
+      </View>
     </View>
   );
 }
@@ -181,24 +168,13 @@ const styles = StyleSheet.create({
   },
   dockCard: {
     width: '100%',
-    borderTopLeftRadius: Radii.card,
-    borderTopRightRadius: Radii.card,
+    borderTopLeftRadius: 0,
+    borderTopRightRadius: 0,
     borderBottomLeftRadius: 0,
     borderBottomRightRadius: 0,
-    borderTopWidth: 1,
+    borderTopWidth: 0,
     overflow: 'hidden',
     position: 'relative',
-  },
-  dockBgImage: {
-    borderTopLeftRadius: Radii.card,
-    borderTopRightRadius: Radii.card,
-  },
-  dockScrim: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
   },
   dockInner: {
     paddingTop: 10,
@@ -218,14 +194,6 @@ const styles = StyleSheet.create({
     gap: 8,
     paddingHorizontal: 8,
   },
-  tabItemActive: {
-    backgroundColor: 'rgba(8, 145, 178, 0.42)',
-    borderColor: 'rgba(103, 232, 249, 0.72)',
-  },
-  tabItemIdle: {
-    backgroundColor: 'rgba(255, 255, 255, 0.12)',
-    borderColor: 'rgba(255, 255, 255, 0.22)',
-  },
   tabIconBadge: {
     width: 28,
     height: 28,
@@ -236,10 +204,10 @@ const styles = StyleSheet.create({
   },
   tabIconBadgeActive: {
     backgroundColor: '#FFFFFF',
-    borderColor: '#67E8F9',
+    borderColor: 'rgba(9, 9, 11, 0.14)',
   },
   tabIconBadgeIdle: {
-    backgroundColor: 'rgba(255, 255, 255, 0.94)',
+    backgroundColor: 'rgba(255, 255, 255, 0.92)',
     borderColor: 'rgba(255, 255, 255, 0.96)',
   },
   tabIconImage: {

@@ -13,18 +13,26 @@ import {
   View,
 } from 'react-native';
 
-import { CountryCodeModal, getCountryFlag } from '@/components/menu/CountryCodeModal';
+import {
+  CountryCodeModal,
+  getCountryFlag,
+  getPhoneDigitRule,
+  sanitizePhoneDigits,
+  validatePhoneDigits,
+} from '@/components/menu/CountryCodeModal';
 import { UserAvatar } from '@/components/menu/UserAvatar';
 import { BlueGradientButton } from '@/components/ui/BlueGradientButton';
 import { Icon3D } from '@/components/ui/Icon3D';
 import { FontFamily, IosShadow, Radii, Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
+import { useNetwork } from '@/context/NetworkContext';
 import { useKeyboardInset } from '@/hooks/use-keyboard-inset';
 import { useTheme } from '@/hooks/use-theme';
 
 export function EditProfileModal() {
   const theme = useTheme();
   const keyboardHeight = useKeyboardInset();
+  const { isOffline } = useNetwork();
   const { user, activeMenuModal, closeMenuModal, updateProfile } = useAuth();
 
   const visible = activeMenuModal === 'edit-profile' && Boolean(user);
@@ -47,8 +55,9 @@ export function EditProfileModal() {
       setShopName(user.shopName || '');
       setProfilePhoto(user.profilePhoto || null);
       setEmail(user.email);
-      setCountryCode(user.countryCode || '+91');
-      setPhoneNumber(user.phoneNumber || '');
+      const nextCountry = user.countryCode || '+91';
+      setCountryCode(nextCountry);
+      setPhoneNumber(sanitizePhoneDigits(user.phoneNumber || '', nextCountry));
       setError(null);
       setStatusMsg(null);
     } else if (!visible) {
@@ -125,8 +134,9 @@ export function EditProfileModal() {
       setError('Please enter a valid email address.');
       return;
     }
-    if (phoneNumber.replace(/\D/g, '').length < 6) {
-      setError('Please enter a valid phone number.');
+    const phoneCheck = validatePhoneDigits(phoneNumber, countryCode);
+    if (!phoneCheck.valid) {
+      setError(phoneCheck.error || 'Please enter a valid phone number.');
       return;
     }
 
@@ -138,9 +148,13 @@ export function EditProfileModal() {
         profilePhoto,
         email: email.trim(),
         countryCode,
-        phoneNumber: phoneNumber.trim(),
+        phoneNumber: phoneCheck.digits,
       });
-      setStatusMsg('Profile updated successfully.');
+      setStatusMsg(
+        isOffline
+          ? 'Saved offline — will upload when back online.'
+          : 'Profile updated successfully.'
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to update profile.');
     } finally {
@@ -297,37 +311,67 @@ export function EditProfileModal() {
             </View>
 
             <View style={styles.field}>
-              <Text style={[styles.label, { color: theme.textSecondary }]}>
-                Phone Number (with Country Code)
-              </Text>
+              {(() => {
+                const phoneRule = getPhoneDigitRule(countryCode);
+                const digitCount = phoneNumber.length;
+                const isLengthValid =
+                  digitCount >= phoneRule.minDigits && digitCount <= phoneRule.maxDigits;
+                return (
+                  <>
+                    <View style={styles.phoneLabelRow}>
+                      <Text style={[styles.label, { color: theme.textSecondary }]}>
+                        Phone Number (with Country Code)
+                      </Text>
+                      <Text
+                        style={[
+                          styles.digitCountText,
+                          {
+                            color:
+                              digitCount === 0
+                                ? theme.textSecondary
+                                : isLengthValid
+                                  ? theme.success
+                                  : theme.warning,
+                          },
+                        ]}>
+                        {digitCount}/{phoneRule.label}
+                      </Text>
+                    </View>
 
-              <View style={styles.phoneRow}>
-                <Pressable
-                  onPress={() => setShowCountryPicker(true)}
-                  style={[
-                    styles.ccBtn,
-                    { backgroundColor: theme.inputBg, borderColor: theme.border },
-                  ]}>
-                  <Text style={styles.ccFlag}>{getCountryFlag(countryCode)}</Text>
-                  <Text style={[styles.ccText, { color: theme.text }]}>{countryCode} ▾</Text>
-                </Pressable>
-                <TextInput
-                  value={phoneNumber}
-                  onChangeText={setPhoneNumber}
-                  placeholder="9876543210"
-                  placeholderTextColor={theme.textSecondary}
-                  keyboardType="phone-pad"
-                  style={[
-                    styles.input,
-                    styles.phoneInput,
-                    {
-                      backgroundColor: theme.inputBg,
-                      color: theme.text,
-                      borderColor: theme.border,
-                    },
-                  ]}
-                />
-              </View>
+                    <View style={styles.phoneRow}>
+                      <Pressable
+                        onPress={() => setShowCountryPicker(true)}
+                        style={[
+                          styles.ccBtn,
+                          { backgroundColor: theme.inputBg, borderColor: theme.border },
+                        ]}>
+                        <Text style={styles.ccFlag}>{getCountryFlag(countryCode)}</Text>
+                        <Text style={[styles.ccText, { color: theme.text }]}>{countryCode} ▾</Text>
+                      </Pressable>
+                      <TextInput
+                        value={phoneNumber}
+                        onChangeText={(v) => {
+                          setPhoneNumber(sanitizePhoneDigits(v, countryCode));
+                          setError(null);
+                        }}
+                        placeholder={phoneRule.placeholder}
+                        placeholderTextColor={theme.textSecondary}
+                        keyboardType="number-pad"
+                        maxLength={phoneRule.maxDigits}
+                        style={[
+                          styles.input,
+                          styles.phoneInput,
+                          {
+                            backgroundColor: theme.inputBg,
+                            color: theme.text,
+                            borderColor: theme.border,
+                          },
+                        ]}
+                      />
+                    </View>
+                  </>
+                );
+              })()}
             </View>
 
             {statusMsg ? (
@@ -356,7 +400,11 @@ export function EditProfileModal() {
       <CountryCodeModal
         visible={showCountryPicker}
         selectedCode={countryCode}
-        onSelect={setCountryCode}
+        onSelect={(nextCode) => {
+          setCountryCode(nextCode);
+          setPhoneNumber((prev) => sanitizePhoneDigits(prev, nextCode));
+          setError(null);
+        }}
         onClose={() => setShowCountryPicker(false)}
       />
     </Modal>
@@ -466,6 +514,16 @@ const styles = StyleSheet.create({
   phoneRow: {
     flexDirection: 'row',
     gap: 8,
+  },
+  phoneLabelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  digitCountText: {
+    fontFamily: FontFamily.bold,
+    fontSize: 11,
   },
   ccBtn: {
     height: 46,

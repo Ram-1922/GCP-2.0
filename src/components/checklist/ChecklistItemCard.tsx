@@ -6,6 +6,7 @@ import { ActorBadge } from '@/components/ui/ActorBadge';
 import { AnimatedCardPressable } from '@/components/ui/AnimatedCardPressable';
 import { Icon3D } from '@/components/ui/Icon3D';
 import { FontFamily, IosShadow, Radii, Spacing } from '@/constants/theme';
+import { useResponsive } from '@/hooks/use-responsive';
 import { useTheme } from '@/hooks/use-theme';
 import { ChecklistItem } from '@/types/checklist';
 import { formatItemWeight, formatPrice, formatQuantity } from '@/utils/checklist-helpers';
@@ -32,6 +33,7 @@ export const ChecklistItemCard = memo(function ChecklistItemCard({
   onPurchasePress,
 }: ChecklistItemCardProps) {
   const theme = useTheme();
+  const { isTablet, horizontalPadding, cardPadding } = useResponsive();
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const weightLabel = formatItemWeight(item);
 
@@ -50,12 +52,16 @@ export const ChecklistItemCard = memo(function ChecklistItemCard({
       disabled={!isTappable}
       onPress={handleCardPress}
       activeBorderColor={item.isPurchased ? theme.success : theme.primary}
+      borderRadius={isTablet ? Radii.card : 0}
       style={[
         styles.card,
-        IosShadow,
+        isTablet && IosShadow,
+        !isTablet && styles.cardFlush,
         {
           backgroundColor: theme.card,
           borderColor: item.isPurchased ? theme.success : theme.border,
+          paddingVertical: cardPadding,
+          paddingHorizontal: isTablet ? cardPadding : horizontalPadding,
         },
       ]}
       accessibilityRole={isTappable ? 'button' : undefined}
@@ -258,6 +264,11 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     padding: Spacing.three + 2,
     gap: 12,
+  },
+  cardFlush: {
+    borderRadius: 0,
+    borderLeftWidth: 0,
+    borderRightWidth: 0,
   },
   headerRow: {
     flexDirection: 'row',
