@@ -1,10 +1,11 @@
 import { Image, type ImageSource } from 'expo-image';
 import { Tabs, useRouter } from 'expo-router';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { FontFamily, IosShadow, Radii } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
+import { FloatingDockColors, FontFamily } from '@/constants/theme';
+import { useResponsive } from '@/hooks/use-responsive';
+import { useThemeMode } from '@/hooks/use-theme';
 
 interface DockRoute {
   key: string;
@@ -51,95 +52,119 @@ const TAB_CONFIG: Record<string, TabConfig> = {
   },
 };
 
-function UniqueBottomDockBar({ state, navigation }: DockTabBarProps) {
-  const theme = useTheme();
+function FloatingDockBar({ state, navigation }: DockTabBarProps) {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const { isDark } = useThemeMode();
+  const { isCompact, isNarrow } = useResponsive();
+  const dock = isDark ? FloatingDockColors.dark : FloatingDockColors.light;
 
   const routes = state?.routes ?? [];
   const visibleRoutes = routes.filter((route) => Boolean(TAB_CONFIG[route.name]));
 
+  const iconSize = isNarrow ? 17 : isCompact ? 18 : 21;
+  const labelSize = isNarrow ? 11 : isCompact ? 11.5 : 12.5;
+
   return (
-    <View pointerEvents="box-none" style={styles.dockOuter}>
+    <View
+      pointerEvents="box-none"
+      style={[
+        styles.dockOuter,
+        {
+          bottom: Math.max(insets.bottom, 12),
+          left: isCompact ? 10 : 14,
+          right: isCompact ? 10 : 14,
+        },
+      ]}>
       <View
         style={[
-          styles.dockCard,
+          styles.dockPill,
+          dockShadow,
           {
-            backgroundColor: theme.tabBarBg,
+            height: isCompact ? 56 : 60,
+            borderRadius: isCompact ? 28 : 30,
+            paddingHorizontal: isCompact ? 5 : 7,
+            gap: isCompact ? 3 : 6,
+            backgroundColor: dock.background,
+            borderColor: dock.border,
+            shadowColor: dock.shadow,
           },
         ]}>
-        <View
-          style={[
-            styles.dockInner,
-            {
-              paddingBottom: Math.max(insets.bottom, 12),
-            },
-          ]}>
-          {visibleRoutes.map((route) => {
-            const routeIndex = routes.findIndex((r) => r.key === route.key);
-            const isFocused = state.index === routeIndex;
-            const cfg = TAB_CONFIG[route.name];
+        {visibleRoutes.map((route) => {
+          const routeIndex = routes.findIndex((r) => r.key === route.key);
+          const isFocused = state.index === routeIndex;
+          const cfg = TAB_CONFIG[route.name];
 
-            const onPress = () => {
-              const event = navigation?.emit?.({
-                type: 'tabPress',
-                target: route.key,
-                canPreventDefault: true,
-              });
-              if (!isFocused && !event?.defaultPrevented) {
-                if (navigation?.navigate) {
-                  navigation.navigate(route.name, route.params);
-                } else {
-                  router.navigate(cfg.href);
-                }
+          const onPress = () => {
+            const event = navigation?.emit?.({
+              type: 'tabPress',
+              target: route.key,
+              canPreventDefault: true,
+            });
+            if (!isFocused && !event?.defaultPrevented) {
+              if (navigation?.navigate) {
+                navigation.navigate(route.name, route.params);
+              } else {
+                router.navigate(cfg.href);
               }
-            };
+            }
+          };
 
-            const onLongPress = () => {
-              navigation?.emit?.({
-                type: 'tabLongPress',
-                target: route.key,
-              });
-            };
+          const onLongPress = () => {
+            navigation?.emit?.({
+              type: 'tabLongPress',
+              target: route.key,
+            });
+          };
 
-            return (
-              <Pressable
-                key={route.key}
-                onPress={onPress}
-                onLongPress={onLongPress}
-                style={({ pressed }) => [
-                  styles.tabItem,
-                  {
-                    backgroundColor: isFocused ? theme.tabBarActiveBg : theme.tabBarIdleBg,
-                    borderColor: isFocused ? theme.tabBarActiveBorder : theme.tabBarIdleBorder,
-                  },
-                  pressed && styles.pressed,
+          return (
+            <Pressable
+              key={route.key}
+              onPress={onPress}
+              onLongPress={onLongPress}
+              style={({ pressed }) => [
+                styles.tabButton,
+                {
+                  height: isCompact ? 44 : 46,
+                  borderRadius: isCompact ? 22 : 23,
+                  paddingHorizontal: isNarrow ? 4 : isCompact ? 5 : 9,
+                  gap: isNarrow ? 4 : isCompact ? 5 : 7,
+                },
+                isFocused && {
+                  backgroundColor: dock.activePillBg,
+                  borderColor: dock.activePillBorder,
+                  borderWidth: 1,
+                },
+                pressed && styles.pressed,
+              ]}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: isFocused }}
+              accessibilityLabel={cfg.label}>
+              <Image
+                source={cfg.icon}
+                contentFit="contain"
+                style={[
+                  { width: iconSize, height: iconSize },
+                  !isFocused && styles.tabIconInactive,
                 ]}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: isFocused }}
-                accessibilityLabel={cfg.label}>
-                <View
-                  style={[
-                    styles.tabIconBadge,
-                    isFocused ? styles.tabIconBadgeActive : styles.tabIconBadgeIdle,
-                  ]}>
-                  <Image source={cfg.icon} contentFit="contain" style={styles.tabIconImage} />
-                </View>
-                <Text
-                  style={[
-                    styles.tabLabel,
-                    {
-                      color: isFocused ? theme.tabBarActiveText : theme.tabBarText,
-                      fontFamily: isFocused ? FontFamily.bold : FontFamily.medium,
-                    },
-                  ]}
-                  numberOfLines={1}>
-                  {cfg.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
+              />
+              <Text
+                style={[
+                  styles.tabLabel,
+                  {
+                    fontSize: labelSize,
+                    color: isFocused ? dock.activeText : dock.inactiveText,
+                    fontFamily: isFocused ? FontFamily.bold : FontFamily.semibold,
+                  },
+                ]}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.8}>
+                {cfg.label}
+              </Text>
+            </Pressable>
+          );
+        })}
       </View>
     </View>
   );
@@ -150,7 +175,7 @@ export default function AppTabs() {
     <Tabs
       screenOptions={{ headerShown: false }}
       tabBar={(props) => (
-        <UniqueBottomDockBar {...(props as unknown as DockTabBarProps)} />
+        <FloatingDockBar {...(props as unknown as DockTabBarProps)} />
       )}>
       <Tabs.Screen name="index" options={{ title: 'Home' }} />
       <Tabs.Screen name="checklist" options={{ title: 'Checklist' }} />
@@ -159,66 +184,48 @@ export default function AppTabs() {
   );
 }
 
+const dockShadow = Platform.select({
+  ios: {
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.14,
+    shadowRadius: 18,
+  },
+  android: {
+    elevation: 6,
+  },
+  default: {
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.14,
+    shadowRadius: 18,
+  },
+});
+
 const styles = StyleSheet.create({
   dockOuter: {
     position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
   },
-  dockCard: {
+  dockPill: {
     width: '100%',
-    borderTopLeftRadius: 0,
-    borderTopRightRadius: 0,
-    borderBottomLeftRadius: 0,
-    borderBottomRightRadius: 0,
-    borderTopWidth: 0,
-    overflow: 'hidden',
-    position: 'relative',
-  },
-  dockInner: {
-    paddingTop: 10,
-    paddingHorizontal: 10,
+    borderWidth: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    justifyContent: 'space-between',
   },
-  tabItem: {
+  tabButton: {
     flex: 1,
-    height: 50,
-    borderRadius: Radii.inner,
-    borderWidth: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
-    paddingHorizontal: 8,
   },
-  tabIconBadge: {
-    width: 28,
-    height: 28,
-    borderRadius: 8,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  tabIconBadgeActive: {
-    backgroundColor: '#FFFFFF',
-    borderColor: 'rgba(9, 9, 11, 0.14)',
-  },
-  tabIconBadgeIdle: {
-    backgroundColor: 'rgba(255, 255, 255, 0.92)',
-    borderColor: 'rgba(255, 255, 255, 0.96)',
-  },
-  tabIconImage: {
-    width: 21,
-    height: 21,
+  tabIconInactive: {
+    opacity: 0.78,
+    transform: [{ scale: 0.94 }],
   },
   tabLabel: {
-    fontSize: 13,
     includeFontPadding: false,
+    flexShrink: 1,
   },
   pressed: {
-    opacity: 0.85,
+    opacity: 0.84,
   },
 });

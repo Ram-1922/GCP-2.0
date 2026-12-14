@@ -12,7 +12,7 @@ import {
 import { AppState, Platform } from 'react-native';
 
 import {
-  measureBackendHealth,
+  measureInternetQuality,
   registerApiTelemetryListener,
 } from '@/services/api';
 import {
@@ -25,9 +25,9 @@ import {
 export type NetworkQualityStatus = 'online' | 'low' | 'offline';
 export type NetworkBannerMode = 'hidden' | 'offline' | 'low' | 'back_online';
 
-const LOW_LATENCY_THRESHOLD_MS = 2500;
-const BACK_ONLINE_DISMISS_MS = 3200;
-const DEGRADED_RECHECK_INTERVAL_MS = 6000;
+const BACK_ONLINE_DISMISS_MS = 2800;
+const DEGRADED_RECHECK_INTERVAL_MS = 7000;
+const API_SLOW_RECHECK_TRIGGER_MS = 7000;
 
 type SyncCompleteListener = (result: ProcessOfflineQueueResult) => void;
 
@@ -37,6 +37,7 @@ interface NetworkContextValue {
   isOffline: boolean;
   isLowConnection: boolean;
   isChecking: boolean;
+  lastLatencyMs: number | null;
   pendingSyncCount: number;
   isSyncingQueue: boolean;
   lastSyncedCount: number;
@@ -48,9 +49,15 @@ interface NetworkContextValue {
 
 const NetworkContext = createContext<NetworkContextValue | null>(null);
 
-function isOsDefinitelyOffline(state: Network.NetworkState): boolean {
+/**
+ * Only trust hard interface-off signals (`isConnected === false`, `NONE`, or `navigator.onLine === false`).
+ * Do NOT blindly treat `isInternetReachable === false` as offline on Android, because Android
+ * frequently emits transient `isInternetReachable: false` even while Wi-Fi/5G works normally;
+ * instead verify with real HTTP probes.
+ */
+function isOsInterfaceDisconnected(state: Network.NetworkState): boolean {
   if (state.isConnected === false) return true;
-  if (state.isInternetReachable === false) return true;
+  if (state.type === Network.NetworkStateType.NONE) return true;
   if (
     Platform.OS === 'web' &&
     typeof navigator !== 'undefined' &&
@@ -65,6 +72,7 @@ export function NetworkProvider({ children }: PropsWithChildren) {
   const [networkStatus, setNetworkStatus] = useState<NetworkQualityStatus>('online');
   const [bannerMode, setBannerMode] = useState<NetworkBannerMode>('hidden');
   const [isChecking, setIsChecking] = useState(false);
+  const [lastLatencyMs, setLastLatencyMs] = useState<number | null>(null);
   const [queueUserId, setQueueUserIdState] = useState<string | null>(null);
   const [pendingSyncCount, setPendingSyncCount] = useState(0);
   const [isSyncingQueue, setIsSyncingQueue] = useState(false);
@@ -97,10 +105,13 @@ export function NetworkProvider({ children }: PropsWithChildren) {
   }, [clearBackOnlineTimer]);
 
   const applyNetworkStatus = useCallback(
-    (next: NetworkQualityStatus) => {
+    (next: NetworkQualityStatus, latencyMs?: number | null) => {
       const prev = networkStatusRef.current;
       networkStatusRef.current = next;
       setNetworkStatus(next);
+      if (latencyMs !== undefined) {
+        setLastLatencyMs(latencyMs);
+      }
 
       if (next === 'offline') {
         wasDegradedRef.current = true;
@@ -122,6 +133,8 @@ export function NetworkProvider({ children }: PropsWithChildren) {
     },
     [clearBackOnlineTimer, scheduleBackOnlineHide]
   );
+
+  const checkConnectionNowRef = useRef<(() => Promise<NetworkQualityStatus>) | null>(null);
 
   const flushOfflineQueueNow = useCallback(
     async (targetUserId?: string): Promise<ProcessOfflineQueueResult | null> => {
@@ -163,7 +176,8 @@ export function NetworkProvider({ children }: PropsWithChildren) {
         }
 
         if (result.stoppedByNetwork) {
-          applyNetworkStatus('offline');
+          // Verify real internet reachability before claiming offline
+          checkConnectionNowRef.current?.().catch(() => {});
         } else if (networkStatusRef.current === 'online' && wasDegradedRef.current === false) {
           setBannerMode((curr) => {
             if (curr === 'back_online') {
@@ -187,7 +201,7 @@ export function NetworkProvider({ children }: PropsWithChildren) {
         }
       }
     },
-    [applyNetworkStatus, clearBackOnlineTimer, scheduleBackOnlineHide]
+    [clearBackOnlineTimer, scheduleBackOnlineHide]
   );
 
   const checkConnectionNow = useCallback(async (): Promise<NetworkQualityStatus> => {
@@ -199,20 +213,32 @@ export function NetworkProvider({ children }: PropsWithChildren) {
       setIsChecking(true);
       try {
         const osState = await Network.getNetworkStateAsync().catch(() => null);
-        if (osState && isOsDefinitelyOffline(osState)) {
-          applyNetworkStatus('offline');
+        if (osState && isOsInterfaceDisconnected(osState)) {
+          applyNetworkStatus('offline', null);
           return 'offline';
         }
 
-        const health = await measureBackendHealth(5000);
-        if (!health.ok) {
-          applyNetworkStatus('offline');
+        let quality = await measureInternetQuality(5000);
+
+        // If OS says an interface is connected yet first probe failed, confirm once after 600ms
+        // so transient packet drops or network handoffs never trigger a false offline bar.
+        if (!quality.internetReachable && (!osState || !isOsInterfaceDisconnected(osState))) {
+          await new Promise((resolve) => setTimeout(resolve, 600));
+          const freshOs = await Network.getNetworkStateAsync().catch(() => null);
+          if (freshOs && isOsInterfaceDisconnected(freshOs)) {
+            applyNetworkStatus('offline', null);
+            return 'offline';
+          }
+          quality = await measureInternetQuality(5000);
+        }
+
+        if (!quality.internetReachable) {
+          applyNetworkStatus('offline', null);
           return 'offline';
         }
 
-        const nextStatus: NetworkQualityStatus =
-          health.latencyMs >= LOW_LATENCY_THRESHOLD_MS ? 'low' : 'online';
-        applyNetworkStatus(nextStatus);
+        const nextStatus: NetworkQualityStatus = quality.isLow ? 'low' : 'online';
+        applyNetworkStatus(nextStatus, quality.latencyMs);
 
         if (pendingCountRef.current > 0 && queueUserIdRef.current) {
           flushOfflineQueueNow(queueUserIdRef.current).catch(() => {});
@@ -229,17 +255,16 @@ export function NetworkProvider({ children }: PropsWithChildren) {
     return run;
   }, [applyNetworkStatus, flushOfflineQueueNow]);
 
-  const setQueueUserId = useCallback(
-    (nextUserId: string | null) => {
-      queueUserIdRef.current = nextUserId;
-      setQueueUserIdState(nextUserId);
-      if (!nextUserId) {
-        pendingCountRef.current = 0;
-        setPendingSyncCount(0);
-      }
-    },
-    []
-  );
+  checkConnectionNowRef.current = checkConnectionNow;
+
+  const setQueueUserId = useCallback((nextUserId: string | null) => {
+    queueUserIdRef.current = nextUserId;
+    setQueueUserIdState(nextUserId);
+    if (!nextUserId) {
+      pendingCountRef.current = 0;
+      setPendingSyncCount(0);
+    }
+  }, []);
 
   const registerSyncCompleteListener = useCallback((listener: SyncCompleteListener) => {
     syncListenersRef.current.add(listener);
@@ -269,8 +294,8 @@ export function NetworkProvider({ children }: PropsWithChildren) {
     checkConnectionNow().catch(() => {});
 
     const networkSub = Network.addNetworkStateListener((state) => {
-      if (isOsDefinitelyOffline(state)) {
-        applyNetworkStatus('offline');
+      if (isOsInterfaceDisconnected(state)) {
+        applyNetworkStatus('offline', null);
       } else {
         checkConnectionNow().catch(() => {});
       }
@@ -288,7 +313,7 @@ export function NetworkProvider({ children }: PropsWithChildren) {
         checkConnectionNow().catch(() => {});
       };
       const handleWebOffline = () => {
-        applyNetworkStatus('offline');
+        applyNetworkStatus('offline', null);
       };
       window.addEventListener('online', handleWebOnline);
       window.addEventListener('offline', handleWebOffline);
@@ -306,28 +331,27 @@ export function NetworkProvider({ children }: PropsWithChildren) {
     };
   }, [applyNetworkStatus, checkConnectionNow, clearBackOnlineTimer]);
 
-  // Listen to real API request telemetry so timeouts/slow calls immediately surface low/offline status
+  // Listen to API telemetry — never blame internet directly from server cold-start latency;
+  // instead trigger a verified real internet quality probe when errors or extreme delays occur.
   useEffect(() => {
     let recheckTimer: ReturnType<typeof setTimeout> | null = null;
 
+    const scheduleVerifiedProbe = (delayMs: number) => {
+      if (recheckTimer) return;
+      recheckTimer = setTimeout(() => {
+        recheckTimer = null;
+        checkConnectionNow().catch(() => {});
+      }, delayMs);
+    };
+
     const unsubscribe = registerApiTelemetryListener((event) => {
-      if (event.isNetworkError) {
-        if (!recheckTimer) {
-          recheckTimer = setTimeout(() => {
-            recheckTimer = null;
-            checkConnectionNow().catch(() => {});
-          }, 250);
-        }
+      if (event.isNetworkError || (!event.ok && event.latencyMs >= API_SLOW_RECHECK_TRIGGER_MS)) {
+        scheduleVerifiedProbe(450);
       } else if (event.ok) {
-        if (event.latencyMs >= LOW_LATENCY_THRESHOLD_MS) {
-          if (networkStatusRef.current === 'online') {
-            applyNetworkStatus('low');
-          }
-        } else if (networkStatusRef.current !== 'online') {
-          applyNetworkStatus('online');
-          if (pendingCountRef.current > 0 && queueUserIdRef.current) {
-            flushOfflineQueueNow(queueUserIdRef.current).catch(() => {});
-          }
+        if (event.latencyMs >= API_SLOW_RECHECK_TRIGGER_MS && networkStatusRef.current === 'online') {
+          scheduleVerifiedProbe(300);
+        } else if (event.latencyMs < 3000 && networkStatusRef.current !== 'online') {
+          scheduleVerifiedProbe(250);
         }
       }
     });
@@ -336,7 +360,7 @@ export function NetworkProvider({ children }: PropsWithChildren) {
       if (recheckTimer) clearTimeout(recheckTimer);
       unsubscribe();
     };
-  }, [applyNetworkStatus, checkConnectionNow, flushOfflineQueueNow]);
+  }, [checkConnectionNow]);
 
   // Periodically probe when degraded (offline/low) or when pending items wait to sync
   useEffect(() => {
@@ -360,6 +384,7 @@ export function NetworkProvider({ children }: PropsWithChildren) {
       isOffline: networkStatus === 'offline',
       isLowConnection: networkStatus === 'low',
       isChecking,
+      lastLatencyMs,
       pendingSyncCount,
       isSyncingQueue,
       lastSyncedCount,
@@ -372,6 +397,7 @@ export function NetworkProvider({ children }: PropsWithChildren) {
       networkStatus,
       bannerMode,
       isChecking,
+      lastLatencyMs,
       pendingSyncCount,
       isSyncingQueue,
       lastSyncedCount,

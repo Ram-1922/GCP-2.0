@@ -9,21 +9,23 @@ import {
   useRef,
   useState,
 } from 'react';
-import { AppState } from 'react-native';
-import { Alert } from 'react-native';
+import { Alert, AppState } from 'react-native';
 
 import { useAuth } from '@/context/AuthContext';
 import { useNetwork } from '@/context/NetworkContext';
 import {
+  apiAddChecklistMember,
   apiAddItem,
   apiAddPayment,
   apiCreateChecklist,
   apiDeleteChecklist,
   apiDeleteItem,
+  apiRemoveChecklistMember,
   apiUpdateChecklist,
+  apiUpdateChecklistMember,
   apiUpdateItem,
   bulkSyncOwnChecklists,
-  fetchWorkspaceChecklists,
+  fetchChecklists,
   isNetworkFailureError,
 } from '@/services/api';
 import {
@@ -36,12 +38,20 @@ import {
   ActorSummary,
   Checklist,
   ChecklistItem,
+  ChecklistMember,
+  ChecklistMemberPermissions,
   PRODUCT_CATEGORIES,
   PaymentEntry,
   PaymentMethod,
+  UserPreview,
   UserProfile,
 } from '@/types/checklist';
-import { roundCurrency, roundNumber } from '@/utils/checklist-helpers';
+import {
+  getChecklistPermissions,
+  normalizeChecklistMemberPermissions,
+  roundCurrency,
+  roundNumber,
+} from '@/utils/checklist-helpers';
 
 const STORAGE_KEY_V2 = '@purchase_app/store_checklists_v2';
 const LEGACY_STORAGE_KEY_V1 = '@purchase_app/checklist_items_v1';
@@ -65,7 +75,6 @@ export interface UpdateChecklistDetailsInput {
 
 interface ChecklistContextValue {
   checklists: Checklist[];
-  ownChecklists: Checklist[];
   activeChecklistId: string | null;
   activeChecklist: Checklist | null;
   isLoaded: boolean;
@@ -112,6 +121,21 @@ interface ChecklistContextValue {
     inBill?: boolean
   ) => void;
   markAsUnpurchased: (checklistId: string, itemId: string) => void;
+  bulkIncrementQuantity: (checklistId: string, itemIds: string[], delta?: number) => void;
+  bulkDeleteItems: (checklistId: string, itemIds: string[]) => void;
+  bulkMarkAsInBill: (checklistId: string, itemIds: string[]) => void;
+  bulkMarkAsUnpurchased: (checklistId: string, itemIds: string[]) => void;
+  addChecklistMember: (
+    checklistId: string,
+    memberUser: UserPreview,
+    permissions: ChecklistMemberPermissions
+  ) => void;
+  updateChecklistMemberPermissions: (
+    checklistId: string,
+    memberUserId: string,
+    permissions: ChecklistMemberPermissions
+  ) => void;
+  removeChecklistMember: (checklistId: string, memberUserId: string) => void;
 }
 
 const ChecklistContext = createContext<ChecklistContextValue | null>(null);
@@ -231,6 +255,20 @@ function normalizeChecklist(raw: Partial<Checklist> | null | undefined): Checkli
         ]
       : [];
 
+  const members: ChecklistMember[] = Array.isArray(safeRaw.members)
+    ? safeRaw.members
+        .filter((m): m is ChecklistMember => Boolean(m && typeof m === 'object' && m.userId))
+        .map((m) => ({
+          userId: String(m.userId),
+          userCode: typeof m.userCode === 'string' ? m.userCode : '',
+          name: typeof m.name === 'string' && m.name.trim() ? m.name : 'User',
+          shopName: typeof m.shopName === 'string' ? m.shopName : '',
+          profilePhoto: typeof m.profilePhoto === 'string' ? m.profilePhoto : null,
+          permissions: normalizeChecklistMemberPermissions(m.permissions),
+          addedAt: typeof m.addedAt === 'number' ? m.addedAt : createdAt,
+        }))
+    : [];
+
   return {
     id: String(safeRaw.id ?? generateId()),
     ownerId: typeof safeRaw.ownerId === 'string' ? safeRaw.ownerId : undefined,
@@ -244,6 +282,7 @@ function normalizeChecklist(raw: Partial<Checklist> | null | undefined): Checkli
     budget,
     paymentMethod,
     payments: normalizedPayments,
+    members,
     createdAt,
     completedAt: typeof safeRaw.completedAt === 'number' ? safeRaw.completedAt : null,
     isCompleted: Boolean(safeRaw.isCompleted),
@@ -253,14 +292,13 @@ function normalizeChecklist(raw: Partial<Checklist> | null | undefined): Checkli
 }
 
 export function ChecklistProvider({ children }: PropsWithChildren) {
-  const { user, isAuthenticated, activeWorkspaceOwnerId, activePermissions } = useAuth();
+  const { user, isAuthenticated } = useAuth();
   const {
     isOffline,
     flushOfflineQueueNow,
     registerSyncCompleteListener,
   } = useNetwork();
   const [checklists, setChecklists] = useState<Checklist[]>([]);
-  const [remoteOwnChecklists, setRemoteOwnChecklists] = useState<Checklist[]>([]);
   const [activeChecklistId, setActiveChecklistId] = useState<string | null>(null);
   const [isLoaded, setIsLoaded] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
@@ -269,73 +307,62 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
   checklistsRef.current = checklists;
   const activeChecklistIdRef = useRef<string | null>(activeChecklistId);
   activeChecklistIdRef.current = activeChecklistId;
-  const ownChecklistsCountRef = useRef(0);
+  const checklistsInFlightRef = useRef<Promise<void> | null>(null);
+  const [isAppActive, setIsAppActive] = useState(AppState.currentState === 'active');
 
-  const ownStorageKey = user ? `${STORAGE_KEY_V2}_${user.id}` : STORAGE_KEY_V2;
-  const workspaceStorageKey = user
-    ? activeWorkspaceOwnerId
-      ? `${STORAGE_KEY_V2}_${user.id}_ws_${activeWorkspaceOwnerId}`
-      : ownStorageKey
-    : STORAGE_KEY_V2;
+  const storageKey = user ? `${STORAGE_KEY_V2}_${user.id}` : STORAGE_KEY_V2;
 
-  const persistCurrentWorkspace = useCallback(
+  const persistState = useCallback(
     (nextChecklists: Checklist[], nextActiveId: string | null) => {
       if (!user) return;
       const payload: StoredState = {
         checklists: nextChecklists,
         activeChecklistId: nextActiveId,
       };
-      AsyncStorage.setItem(workspaceStorageKey, JSON.stringify(payload)).catch(() => {});
+      AsyncStorage.setItem(storageKey, JSON.stringify(payload)).catch(() => {});
     },
-    [user, workspaceStorageKey]
+    [user, storageKey]
   );
 
   const refreshChecklists = useCallback(async () => {
     if (!isAuthenticated || !user) return;
     if (isOffline) return;
+    if (checklistsInFlightRef.current) return checklistsInFlightRef.current;
 
-    setIsSyncing(true);
-    try {
-      // Flush pending offline work BEFORE pulling from server so local edits are never overwritten.
-      const pendingOps = await loadOfflineQueue(user.id);
-      if (pendingOps.length > 0) {
-        const flushResult = await flushOfflineQueueNow(user.id);
-        if (flushResult && (flushResult.stoppedByNetwork || flushResult.remaining > 0)) {
-          return;
+    const task = (async () => {
+      setIsSyncing(true);
+      try {
+        const pendingOps = await loadOfflineQueue(user.id);
+        if (pendingOps.length > 0) {
+          const flushResult = await flushOfflineQueueNow(user.id);
+          if (flushResult && (flushResult.stoppedByNetwork || flushResult.remaining > 0)) {
+            return;
+          }
         }
+
+        const remote = await fetchChecklists();
+        const normalized = remote.checklists.map((c) => normalizeChecklist(c));
+        setChecklists(normalized);
+
+        const resolvedActive =
+          activeChecklistIdRef.current &&
+          normalized.some((c) => c.id === activeChecklistIdRef.current && !c.isCompleted)
+            ? activeChecklistIdRef.current
+            : (normalized.find((c) => !c.isCompleted)?.id ?? null);
+
+        setActiveChecklistId(resolvedActive);
+        persistState(normalized, resolvedActive);
+      } catch (error) {
+        console.warn('Failed to fetch checklists:', error);
+      } finally {
+        setIsSyncing(false);
+        checklistsInFlightRef.current = null;
       }
+    })();
 
-      const targetOwnerId = activeWorkspaceOwnerId;
-      const remote = await fetchWorkspaceChecklists(targetOwnerId);
-      const normalized = remote.checklists.map((c) => normalizeChecklist(c));
-      setChecklists(normalized);
-
-      const resolvedActive =
-        activeChecklistIdRef.current &&
-        normalized.some((c) => c.id === activeChecklistIdRef.current && !c.isCompleted)
-          ? activeChecklistIdRef.current
-          : (normalized.find((c) => !c.isCompleted)?.id ?? null);
-
-      setActiveChecklistId(resolvedActive);
-      persistCurrentWorkspace(normalized, resolvedActive);
-
-      if (!targetOwnerId) {
-        setRemoteOwnChecklists(normalized);
-        ownChecklistsCountRef.current = normalized.length;
-      }
-    } catch (error) {
-      console.warn('Failed to fetch workspace checklists:', error);
-    } finally {
-      setIsSyncing(false);
-    }
-  }, [
-    isAuthenticated,
-    user,
-    isOffline,
-    activeWorkspaceOwnerId,
-    flushOfflineQueueNow,
-    persistCurrentWorkspace,
-  ]);
+    checklistsInFlightRef.current = task;
+    return task;
+  }, [isAuthenticated, user, isOffline, flushOfflineQueueNow, persistState]);
 
   useEffect(() => {
     return registerSyncCompleteListener((result) => {
@@ -348,12 +375,10 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
   useEffect(() => {
     let isMounted = true;
 
-    async function loadWorkspace() {
+    async function loadLists() {
       if (!isAuthenticated || !user) {
         if (isMounted) {
           setChecklists([]);
-          setRemoteOwnChecklists([]);
-          ownChecklistsCountRef.current = 0;
           setActiveChecklistId(null);
           setIsLoaded(true);
         }
@@ -362,24 +387,22 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
 
       setIsLoaded(false);
       try {
-        // 1. Load cached lists for the active workspace immediately (works 100% offline).
-        let localWorkspaceLists: Checklist[] = [];
+        let localLists: Checklist[] = [];
         let localSavedActiveId: string | null = null;
-        const rawWorkspaceCache = await AsyncStorage.getItem(workspaceStorageKey);
-        if (rawWorkspaceCache) {
-          const parsed = JSON.parse(rawWorkspaceCache) as Partial<StoredState> | null;
+        const rawCache = await AsyncStorage.getItem(storageKey);
+        if (rawCache) {
+          const parsed = JSON.parse(rawCache) as Partial<StoredState> | null;
           if (parsed && Array.isArray(parsed.checklists)) {
-            localWorkspaceLists = parsed.checklists.map((c) => normalizeChecklist(c));
+            localLists = parsed.checklists.map((c) => normalizeChecklist(c));
             localSavedActiveId =
               typeof parsed.activeChecklistId === 'string' ? parsed.activeChecklistId : null;
           }
-        } else if (!activeWorkspaceOwnerId) {
-          // Check un-scoped v2/v1 local lists once for initial migration into MongoDB Atlas
+        } else {
           const rawLegacyV2 = await AsyncStorage.getItem(STORAGE_KEY_V2);
           if (rawLegacyV2) {
             const parsed = JSON.parse(rawLegacyV2) as Partial<StoredState> | null;
             if (parsed && Array.isArray(parsed.checklists)) {
-              localWorkspaceLists = parsed.checklists.map((c) => normalizeChecklist(c));
+              localLists = parsed.checklists.map((c) => normalizeChecklist(c));
               localSavedActiveId =
                 typeof parsed.activeChecklistId === 'string' ? parsed.activeChecklistId : null;
             }
@@ -388,7 +411,7 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
             if (rawV1) {
               const parsedItems = JSON.parse(rawV1);
               if (Array.isArray(parsedItems) && parsedItems.length > 0) {
-                localWorkspaceLists = [
+                localLists = [
                   normalizeChecklist({
                     id: generateId(),
                     title: 'My Store Checklist',
@@ -406,41 +429,20 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
           }
         }
 
-        if (isMounted && localWorkspaceLists.length > 0) {
-          setChecklists(localWorkspaceLists);
+        if (isMounted && localLists.length > 0) {
+          setChecklists(localLists);
           const restoredActive =
             localSavedActiveId &&
-            localWorkspaceLists.some((c) => c.id === localSavedActiveId && !c.isCompleted)
+            localLists.some((c) => c.id === localSavedActiveId && !c.isCompleted)
               ? localSavedActiveId
-              : (localWorkspaceLists.find((c) => !c.isCompleted)?.id ?? null);
+              : (localLists.find((c) => !c.isCompleted)?.id ?? null);
           setActiveChecklistId(restoredActive);
-          if (!activeWorkspaceOwnerId) {
-            setRemoteOwnChecklists(localWorkspaceLists);
-            ownChecklistsCountRef.current = localWorkspaceLists.length;
-          }
         }
 
-        // Also preload cached ownChecklists if starting in a connector workspace
-        if (activeWorkspaceOwnerId && ownChecklistsCountRef.current === 0) {
-          AsyncStorage.getItem(ownStorageKey)
-            .then((rawOwn) => {
-              if (!rawOwn || !isMounted) return;
-              const parsed = JSON.parse(rawOwn) as Partial<StoredState> | null;
-              if (parsed && Array.isArray(parsed.checklists)) {
-                const ownNorm = parsed.checklists.map((c) => normalizeChecklist(c));
-                setRemoteOwnChecklists(ownNorm);
-                ownChecklistsCountRef.current = ownNorm.length;
-              }
-            })
-            .catch(() => {});
-        }
-
-        // If offline, stop here and keep local offline cache intact.
         if (isOffline) {
           return;
         }
 
-        // 2. Flush any pending offline queue operations BEFORE fetching from MongoDB Atlas
         const pendingOps = await loadOfflineQueue(user.id);
         if (pendingOps.length > 0) {
           const flushResult = await flushOfflineQueueNow(user.id);
@@ -449,46 +451,31 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
           }
         }
 
-        // 3. Sync legacy local lists to MongoDB Atlas once per user session if needed
-        if (!activeWorkspaceOwnerId && syncedOwnerRef.current !== user.id) {
-          if (localWorkspaceLists.length > 0) {
-            const synced = await bulkSyncOwnChecklists(localWorkspaceLists);
+        if (syncedOwnerRef.current !== user.id) {
+          const ownLocalLists = localLists.filter(
+            (c) => !c.ownerId || c.ownerId === user.id
+          );
+          if (ownLocalLists.length > 0) {
+            const synced = await bulkSyncOwnChecklists(ownLocalLists);
             syncedOwnerRef.current = user.id;
-            const normalizedOwn = synced.checklists.map((c) => normalizeChecklist(c));
+            const normalized = synced.checklists.map((c) => normalizeChecklist(c));
             if (isMounted) {
-              setRemoteOwnChecklists(normalizedOwn);
-              ownChecklistsCountRef.current = normalizedOwn.length;
-              setChecklists(normalizedOwn);
-              const nextActive = normalizedOwn.find((c) => !c.isCompleted)?.id ?? null;
+              setChecklists(normalized);
+              const nextActive =
+                localSavedActiveId &&
+                normalized.some((c) => c.id === localSavedActiveId && !c.isCompleted)
+                  ? localSavedActiveId
+                  : (normalized.find((c) => !c.isCompleted)?.id ?? null);
               setActiveChecklistId(nextActive);
-              persistCurrentWorkspace(normalizedOwn, nextActive);
+              persistState(normalized, nextActive);
             }
             return;
           }
           syncedOwnerRef.current = user.id;
         }
 
-        // 4. Fetch active workspace (Own or Connector) from MongoDB Atlas
-        const remote = await fetchWorkspaceChecklists(activeWorkspaceOwnerId);
+        const remote = await fetchChecklists();
         const normalized = remote.checklists.map((c) => normalizeChecklist(c));
-
-        if (!activeWorkspaceOwnerId && isMounted) {
-          setRemoteOwnChecklists(normalized);
-          ownChecklistsCountRef.current = normalized.length;
-        }
-
-        // Also keep ownChecklists populated even when switching to a connector
-        if (activeWorkspaceOwnerId && ownChecklistsCountRef.current === 0) {
-          fetchWorkspaceChecklists(null)
-            .then((ownRes) => {
-              if (isMounted) {
-                const ownNormalized = ownRes.checklists.map((c) => normalizeChecklist(c));
-                setRemoteOwnChecklists(ownNormalized);
-                ownChecklistsCountRef.current = ownNormalized.length;
-              }
-            })
-            .catch(() => {});
-        }
 
         if (isMounted) {
           setChecklists(normalized);
@@ -498,7 +485,7 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
               ? localSavedActiveId
               : (normalized.find((c) => !c.isCompleted)?.id ?? null);
           setActiveChecklistId(nextActive);
-          persistCurrentWorkspace(normalized, nextActive);
+          persistState(normalized, nextActive);
         }
       } catch (error) {
         console.warn('Failed to load checklists from Atlas (using offline cache):', error);
@@ -509,40 +496,42 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
       }
     }
 
-    loadWorkspace();
+    loadLists();
 
     return () => {
       isMounted = false;
     };
-  }, [
-    isAuthenticated,
-    user,
-    activeWorkspaceOwnerId,
-    workspaceStorageKey,
-    ownStorageKey,
-    isOffline,
-    flushOfflineQueueNow,
-    persistCurrentWorkspace,
-  ]);
+  }, [isAuthenticated, user, storageKey, isOffline, flushOfflineQueueNow, persistState]);
 
-  // Persist workspace state to AsyncStorage quickly (and immediately when app backgrounds).
   useEffect(() => {
     if (!isLoaded || !user) return;
     const timer = setTimeout(() => {
-      persistCurrentWorkspace(checklists, activeChecklistId);
+      persistState(checklists, activeChecklistId);
     }, 150);
     return () => clearTimeout(timer);
-  }, [checklists, activeChecklistId, isLoaded, user, persistCurrentWorkspace]);
+  }, [checklists, activeChecklistId, isLoaded, user, persistState]);
 
   useEffect(() => {
     if (!isLoaded || !user) return;
     const sub = AppState.addEventListener('change', (nextState) => {
-      if (nextState !== 'active') {
-        persistCurrentWorkspace(checklistsRef.current, activeChecklistIdRef.current);
+      const active = nextState === 'active';
+      setIsAppActive(active);
+      if (!active) {
+        persistState(checklistsRef.current, activeChecklistIdRef.current);
+      } else if (isAuthenticated && !isOffline) {
+        refreshChecklists();
       }
     });
     return () => sub.remove();
-  }, [isLoaded, user, persistCurrentWorkspace]);
+  }, [isLoaded, user, isAuthenticated, isOffline, persistState, refreshChecklists]);
+
+  useEffect(() => {
+    if (!isLoaded || !isAuthenticated || !user || isOffline || !isAppActive) return;
+    const intervalId = setInterval(() => {
+      refreshChecklists();
+    }, 8000);
+    return () => clearInterval(intervalId);
+  }, [isLoaded, isAuthenticated, user, isOffline, isAppActive, refreshChecklists]);
 
   const showPermissionOrSyncError = useCallback((err: unknown) => {
     const message = err instanceof Error ? err.message : 'Unable to sync change with the server.';
@@ -610,13 +599,62 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
     ]
   );
 
-  const createChecklist = useCallback(
-    (input: CreateChecklistInput) => {
-      if (!activePermissions.canDoAll && !activePermissions.canCreateChecklist) {
-        Alert.alert('Permission Restricted', 'You do not have permission to create checklists in this workspace.');
-        return '';
+  const runBulkSequential = useCallback(
+    async (
+      checklistId: string,
+      ops: {
+        op: Parameters<typeof enqueueOfflineOp>[1];
+        apiCall: () => Promise<{ checklist: Checklist }>;
+      }[]
+    ) => {
+      if (!user || ops.length === 0) return;
+
+      if (shouldQueueMutation(checklistId)) {
+        for (const entry of ops) {
+          await enqueueOfflineOp(user.id, entry.op);
+        }
+        if (!isOffline) {
+          flushOfflineQueueNow(user.id).catch(() => {});
+        }
+        return;
       }
 
+      let latestSynced: Checklist | null = null;
+      for (let i = 0; i < ops.length; i += 1) {
+        const entry = ops[i];
+        try {
+          const res = await entry.apiCall();
+          latestSynced = normalizeChecklist(res.checklist);
+        } catch (err) {
+          if (isNetworkFailureError(err)) {
+            for (let j = i; j < ops.length; j += 1) {
+              await enqueueOfflineOp(user.id, ops[j].op).catch(() => {});
+            }
+            break;
+          }
+          showPermissionOrSyncError(err);
+          refreshChecklists();
+          return;
+        }
+      }
+
+      if (latestSynced) {
+        const synced = latestSynced;
+        setChecklists((prev) => prev.map((c) => (c.id === checklistId ? synced : c)));
+      }
+    },
+    [
+      user,
+      shouldQueueMutation,
+      isOffline,
+      flushOfflineQueueNow,
+      showPermissionOrSyncError,
+      refreshChecklists,
+    ]
+  );
+
+  const createChecklist = useCallback(
+    (input: CreateChecklistInput) => {
       const trimmedTitle = input.title.trim() || 'Store List';
       const initialPayment =
         Number.isFinite(input.initialPayment) && input.initialPayment >= 0
@@ -642,13 +680,14 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
 
       const newChecklist: Checklist = {
         id: newId,
-        ownerId: activeWorkspaceOwnerId ?? user?.id,
+        ownerId: user?.id,
         createdBy: actor,
         title: trimmedTitle,
         initialPayment,
         budget: initialPayment,
         paymentMethod: method,
         payments: initialPayments,
+        members: [],
         createdAt: now,
         completedAt: null,
         isCompleted: false,
@@ -659,7 +698,6 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
       setActiveChecklistId(newId);
 
       const createPayload = {
-        workspaceOwnerId: activeWorkspaceOwnerId,
         id: newId,
         title: trimmedTitle,
         initialPayment,
@@ -674,7 +712,6 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
         op: {
           type: 'checklist:create',
           checklistId: newId,
-          workspaceOwnerId: activeWorkspaceOwnerId,
           payload: createPayload,
         },
         apiCall: () => apiCreateChecklist(createPayload),
@@ -690,17 +727,21 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
 
       return newId;
     },
-    [
-      activePermissions,
-      activeWorkspaceOwnerId,
-      user,
-      dispatchMutation,
-      showPermissionOrSyncError,
-    ]
+    [user, dispatchMutation, showPermissionOrSyncError]
   );
 
   const updateChecklistDetails = useCallback(
     (id: string, updates: UpdateChecklistDetailsInput) => {
+      const target = checklistsRef.current.find((c) => c.id === id);
+      const perms = getChecklistPermissions(target, user?.id);
+      if (!perms.isCreator && !perms.canDoAll && !perms.canAddPayment) {
+        Alert.alert(
+          'Permission Restricted',
+          'You do not have permission to edit details of this checklist.'
+        );
+        return;
+      }
+
       const trimmedTitle = updates.title.trim();
       if (!trimmedTitle || !Number.isFinite(updates.budget) || updates.budget < 0) {
         return;
@@ -722,8 +763,9 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
       );
 
       const updatePayload = {
-        workspaceOwnerId: activeWorkspaceOwnerId,
+        ownerId: target?.ownerId,
         title: trimmedTitle,
+        budget: nextBudget,
         paymentMethod: nextMethod,
       };
 
@@ -732,22 +774,29 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
         op: {
           type: 'checklist:update',
           checklistId: id,
-          workspaceOwnerId: activeWorkspaceOwnerId,
           payload: updatePayload,
         },
         apiCall: () => apiUpdateChecklist(id, updatePayload),
       });
     },
-    [activeWorkspaceOwnerId, dispatchMutation]
+    [user?.id, dispatchMutation]
   );
 
   const addPaymentToChecklist = useCallback(
     (id: string, amount: number, paymentMethod?: PaymentMethod) => {
+      const target = checklistsRef.current.find((c) => c.id === id);
+      const perms = getChecklistPermissions(target, user?.id);
+      if (!perms.isCreator && !perms.canDoAll && !perms.canAddPayment) {
+        Alert.alert(
+          'Permission Restricted',
+          'You do not have permission to add payments to this checklist.'
+        );
+        return;
+      }
       if (!Number.isFinite(amount) || amount <= 0) return;
 
       const addedAmount = roundCurrency(amount);
       const now = Date.now();
-      const target = checklistsRef.current.find((c) => c.id === id);
       const method: PaymentMethod =
         paymentMethod === 'gpay' || paymentMethod === 'cash'
           ? paymentMethod
@@ -780,7 +829,7 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
       );
 
       const paymentPayload = {
-        workspaceOwnerId: activeWorkspaceOwnerId,
+        ownerId: target?.ownerId,
         id: entryId,
         amount: addedAmount,
         paymentMethod: method,
@@ -794,7 +843,6 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
           type: 'payment:add',
           checklistId: id,
           paymentId: entryId,
-          workspaceOwnerId: activeWorkspaceOwnerId,
           payload: paymentPayload,
         },
         apiCall: () => apiAddPayment(id, paymentPayload),
@@ -804,7 +852,7 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
         },
       });
     },
-    [activeWorkspaceOwnerId, user, dispatchMutation]
+    [user, dispatchMutation]
   );
 
   const selectChecklist = useCallback((id: string) => {
@@ -813,6 +861,16 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
 
   const completeChecklist = useCallback(
     (id: string, categoryInBillTotals?: Record<string, number>) => {
+      const target = checklistsRef.current.find((c) => c.id === id);
+      const perms = getChecklistPermissions(target, user?.id);
+      if (!perms.isCreator && !perms.canDoAll && !perms.canFinish) {
+        Alert.alert(
+          'Permission Restricted',
+          'You do not have permission to finish this checklist.'
+        );
+        return;
+      }
+
       const completedAt = Date.now();
       const sanitizedTotals: Record<string, number> = {};
       if (categoryInBillTotals) {
@@ -841,7 +899,7 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
       setActiveChecklistId((currentActive) => (currentActive === id ? null : currentActive));
 
       const completePayload = {
-        workspaceOwnerId: activeWorkspaceOwnerId,
+        ownerId: target?.ownerId,
         isCompleted: true,
         completedAt,
         categoryInBillTotals: categoryInBillTotals !== undefined ? sanitizedTotals : undefined,
@@ -852,17 +910,26 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
         op: {
           type: 'checklist:update',
           checklistId: id,
-          workspaceOwnerId: activeWorkspaceOwnerId,
           payload: completePayload,
         },
         apiCall: () => apiUpdateChecklist(id, completePayload),
       });
     },
-    [activeWorkspaceOwnerId, dispatchMutation]
+    [user?.id, dispatchMutation]
   );
 
   const reopenChecklist = useCallback(
     (id: string) => {
+      const target = checklistsRef.current.find((c) => c.id === id);
+      const perms = getChecklistPermissions(target, user?.id);
+      if (!perms.isCreator && !perms.canDoAll && !perms.canFinish) {
+        Alert.alert(
+          'Permission Restricted',
+          'You do not have permission to reopen this checklist.'
+        );
+        return;
+      }
+
       setChecklists((prev) =>
         prev.map((list) =>
           list.id === id
@@ -877,7 +944,7 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
       setActiveChecklistId(id);
 
       const reopenPayload = {
-        workspaceOwnerId: activeWorkspaceOwnerId,
+        ownerId: target?.ownerId,
         isCompleted: false,
         completedAt: null,
       };
@@ -887,13 +954,12 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
         op: {
           type: 'checklist:update',
           checklistId: id,
-          workspaceOwnerId: activeWorkspaceOwnerId,
           payload: reopenPayload,
         },
         apiCall: () => apiUpdateChecklist(id, reopenPayload),
       });
     },
-    [activeWorkspaceOwnerId, dispatchMutation]
+    [user?.id, dispatchMutation]
   );
 
   const reuseChecklist = useCallback(
@@ -911,6 +977,16 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
 
   const deleteChecklist = useCallback(
     (id: string) => {
+      const target = checklistsRef.current.find((c) => c.id === id);
+      const perms = getChecklistPermissions(target, user?.id);
+      if (!perms.isCreator) {
+        Alert.alert(
+          'Creator Only',
+          'Only the creator of this checklist can delete it.'
+        );
+        return;
+      }
+
       setChecklists((prev) => prev.filter((list) => list.id !== id));
       setActiveChecklistId((currentActive) => (currentActive === id ? null : currentActive));
 
@@ -919,12 +995,11 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
         op: {
           type: 'checklist:delete',
           checklistId: id,
-          workspaceOwnerId: activeWorkspaceOwnerId,
         },
-        apiCall: () => apiDeleteChecklist(id, activeWorkspaceOwnerId),
+        apiCall: () => apiDeleteChecklist(id),
       });
     },
-    [activeWorkspaceOwnerId, dispatchMutation]
+    [user?.id, dispatchMutation]
   );
 
   const addItem = useCallback(
@@ -938,8 +1013,13 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
         category?: string;
       }
     ) => {
-      if (!activePermissions.canDoAll && !activePermissions.canAddItems) {
-        Alert.alert('Permission Restricted', 'You can only purchase items and cannot add new items here.');
+      const target = checklistsRef.current.find((c) => c.id === checklistId);
+      const perms = getChecklistPermissions(target, user?.id);
+      if (!perms.isCreator && !perms.canDoAll && !perms.canAddItems) {
+        Alert.alert(
+          'Permission Restricted',
+          'You do not have permission to add items to this checklist.'
+        );
         return;
       }
 
@@ -981,7 +1061,7 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
       );
 
       const addItemPayload = {
-        workspaceOwnerId: activeWorkspaceOwnerId,
+        ownerId: target?.ownerId,
         id: itemId,
         name: trimmedName,
         quantity: newItem.quantity,
@@ -997,7 +1077,6 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
           type: 'item:add',
           checklistId,
           itemId,
-          workspaceOwnerId: activeWorkspaceOwnerId,
           payload: addItemPayload,
         },
         apiCall: () => apiAddItem(checklistId, addItemPayload),
@@ -1007,7 +1086,7 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
         },
       });
     },
-    [activePermissions, activeWorkspaceOwnerId, user, dispatchMutation]
+    [user, dispatchMutation]
   );
 
   const updateItem = useCallback(
@@ -1025,6 +1104,16 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
         inBill?: boolean;
       }
     ) => {
+      const target = checklistsRef.current.find((c) => c.id === checklistId);
+      const perms = getChecklistPermissions(target, user?.id);
+      if (!perms.isCreator && !perms.canDoAll && !perms.canAddItems) {
+        Alert.alert(
+          'Permission Restricted',
+          'You do not have permission to edit items in this checklist.'
+        );
+        return;
+      }
+
       const trimmedName = updates.name.trim();
       if (!trimmedName || !Number.isFinite(updates.quantity) || updates.quantity <= 0) {
         return;
@@ -1068,7 +1157,7 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
       );
 
       const updateItemPayload = {
-        workspaceOwnerId: activeWorkspaceOwnerId,
+        ownerId: target?.ownerId,
         name: trimmedName,
         category: updates.category,
         quantity: nextQty,
@@ -1085,7 +1174,6 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
           type: 'item:update',
           checklistId,
           itemId,
-          workspaceOwnerId: activeWorkspaceOwnerId,
           payload: updateItemPayload,
         },
         apiCall: () => apiUpdateItem(checklistId, itemId, updateItemPayload),
@@ -1095,12 +1183,21 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
         },
       });
     },
-    [activeWorkspaceOwnerId, dispatchMutation]
+    [user?.id, dispatchMutation]
   );
 
   const incrementQuantity = useCallback(
     (checklistId: string, itemId: string, delta = 1) => {
       const targetList = checklistsRef.current.find((c) => c.id === checklistId);
+      const perms = getChecklistPermissions(targetList, user?.id);
+      if (!perms.isCreator && !perms.canDoAll && !perms.canAddItems) {
+        Alert.alert(
+          'Permission Restricted',
+          'You do not have permission to modify quantities in this checklist.'
+        );
+        return;
+      }
+
       const targetItem = targetList?.items.find((i) => i.id === itemId);
       if (!targetItem) return;
       const nextQty = roundNumber(targetItem.quantity + delta);
@@ -1119,7 +1216,7 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
       );
 
       const incrementPayload = {
-        workspaceOwnerId: activeWorkspaceOwnerId,
+        ownerId: targetList?.ownerId,
         quantity: nextQty,
       };
 
@@ -1129,7 +1226,6 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
           type: 'item:update',
           checklistId,
           itemId,
-          workspaceOwnerId: activeWorkspaceOwnerId,
           payload: incrementPayload,
         },
         apiCall: () => apiUpdateItem(checklistId, itemId, incrementPayload),
@@ -1139,11 +1235,21 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
         },
       });
     },
-    [activeWorkspaceOwnerId, dispatchMutation]
+    [user?.id, dispatchMutation]
   );
 
   const deleteItem = useCallback(
     (checklistId: string, itemId: string) => {
+      const target = checklistsRef.current.find((c) => c.id === checklistId);
+      const perms = getChecklistPermissions(target, user?.id);
+      if (!perms.isCreator && !perms.canDoAll && !perms.canAddItems) {
+        Alert.alert(
+          'Permission Restricted',
+          'You do not have permission to delete items in this checklist.'
+        );
+        return;
+      }
+
       setChecklists((prev) =>
         prev.map((list) =>
           list.id === checklistId
@@ -1158,20 +1264,30 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
           type: 'item:delete',
           checklistId,
           itemId,
-          workspaceOwnerId: activeWorkspaceOwnerId,
+          ownerId: target?.ownerId,
         },
-        apiCall: () => apiDeleteItem(checklistId, itemId, activeWorkspaceOwnerId),
+        apiCall: () => apiDeleteItem(checklistId, itemId, target?.ownerId),
         onSuccess: (res) => {
           const synced = normalizeChecklist(res.checklist);
           setChecklists((prev) => prev.map((c) => (c.id === checklistId ? synced : c)));
         },
       });
     },
-    [activeWorkspaceOwnerId, dispatchMutation]
+    [user?.id, dispatchMutation]
   );
 
   const markAsPurchased = useCallback(
     (checklistId: string, itemId: string, price: number | null, inBill = false) => {
+      const target = checklistsRef.current.find((c) => c.id === checklistId);
+      const perms = getChecklistPermissions(target, user?.id);
+      if (!perms.isCreator && !perms.canDoAll && !perms.canPurchase) {
+        Alert.alert(
+          'Permission Restricted',
+          'You do not have permission to mark items purchased in this checklist.'
+        );
+        return;
+      }
+
       if (!inBill && (price === null || !Number.isFinite(price) || price < 0)) return;
       const roundedPrice = inBill || price === null ? null : roundCurrency(price);
       const purchasedAt = Date.now();
@@ -1197,7 +1313,7 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
       );
 
       const purchasePayload = {
-        workspaceOwnerId: activeWorkspaceOwnerId,
+        ownerId: target?.ownerId,
         isPurchased: true,
         inBill,
         price: roundedPrice,
@@ -1210,7 +1326,6 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
           type: 'item:update',
           checklistId,
           itemId,
-          workspaceOwnerId: activeWorkspaceOwnerId,
           payload: purchasePayload,
         },
         apiCall: () => apiUpdateItem(checklistId, itemId, purchasePayload),
@@ -1220,11 +1335,21 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
         },
       });
     },
-    [activeWorkspaceOwnerId, dispatchMutation]
+    [user?.id, dispatchMutation]
   );
 
   const markAsUnpurchased = useCallback(
     (checklistId: string, itemId: string) => {
+      const target = checklistsRef.current.find((c) => c.id === checklistId);
+      const perms = getChecklistPermissions(target, user?.id);
+      if (!perms.isCreator && !perms.canDoAll && !perms.canPurchase) {
+        Alert.alert(
+          'Permission Restricted',
+          'You do not have permission to update purchase status in this checklist.'
+        );
+        return;
+      }
+
       setChecklists((prev) =>
         prev.map((list) => {
           if (list.id !== checklistId) return list;
@@ -1246,7 +1371,7 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
       );
 
       const unpurchasePayload = {
-        workspaceOwnerId: activeWorkspaceOwnerId,
+        ownerId: target?.ownerId,
         isPurchased: false,
         inBill: false,
         price: null,
@@ -1259,7 +1384,6 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
           type: 'item:update',
           checklistId,
           itemId,
-          workspaceOwnerId: activeWorkspaceOwnerId,
           payload: unpurchasePayload,
         },
         apiCall: () => apiUpdateItem(checklistId, itemId, unpurchasePayload),
@@ -1269,7 +1393,379 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
         },
       });
     },
-    [activeWorkspaceOwnerId, dispatchMutation]
+    [user?.id, dispatchMutation]
+  );
+
+  const bulkIncrementQuantity = useCallback(
+    (checklistId: string, itemIds: string[], delta = 1) => {
+      const targetList = checklistsRef.current.find((c) => c.id === checklistId);
+      const perms = getChecklistPermissions(targetList, user?.id);
+      if (!perms.isCreator && !perms.canDoAll && !perms.canAddItems) {
+        Alert.alert(
+          'Permission Restricted',
+          'You do not have permission to modify quantities in this checklist.'
+        );
+        return;
+      }
+
+      const idSet = new Set(itemIds);
+      const updates: { itemId: string; nextQty: number }[] = [];
+      for (const item of targetList?.items ?? []) {
+        if (!idSet.has(item.id)) continue;
+        const nextQty = roundNumber(item.quantity + delta);
+        if (nextQty > 0) {
+          updates.push({ itemId: item.id, nextQty });
+        }
+      }
+      if (updates.length === 0) return;
+
+      const qtyMap = new Map(updates.map((u) => [u.itemId, u.nextQty]));
+      setChecklists((prev) =>
+        prev.map((list) => {
+          if (list.id !== checklistId) return list;
+          return {
+            ...list,
+            items: list.items.map((item) =>
+              qtyMap.has(item.id) ? { ...item, quantity: qtyMap.get(item.id)! } : item
+            ),
+          };
+        })
+      );
+
+      runBulkSequential(
+        checklistId,
+        updates.map(({ itemId, nextQty }) => {
+          const payload = { ownerId: targetList?.ownerId, quantity: nextQty };
+          return {
+            op: {
+              type: 'item:update',
+              checklistId,
+              itemId,
+              payload,
+            },
+            apiCall: () => apiUpdateItem(checklistId, itemId, payload),
+          };
+        })
+      );
+    },
+    [user?.id, runBulkSequential]
+  );
+
+  const bulkDeleteItems = useCallback(
+    (checklistId: string, itemIds: string[]) => {
+      const target = checklistsRef.current.find((c) => c.id === checklistId);
+      const perms = getChecklistPermissions(target, user?.id);
+      if (!perms.isCreator && !perms.canDoAll && !perms.canAddItems) {
+        Alert.alert(
+          'Permission Restricted',
+          'You do not have permission to delete items in this checklist.'
+        );
+        return;
+      }
+
+      const idSet = new Set(itemIds);
+      const existingIds = (target?.items ?? []).filter((i) => idSet.has(i.id)).map((i) => i.id);
+      if (existingIds.length === 0) return;
+
+      setChecklists((prev) =>
+        prev.map((list) =>
+          list.id === checklistId
+            ? { ...list, items: list.items.filter((item) => !idSet.has(item.id)) }
+            : list
+        )
+      );
+
+      runBulkSequential(
+        checklistId,
+        existingIds.map((itemId) => ({
+          op: {
+            type: 'item:delete',
+            checklistId,
+            itemId,
+            ownerId: target?.ownerId,
+          },
+          apiCall: () => apiDeleteItem(checklistId, itemId, target?.ownerId),
+        }))
+      );
+    },
+    [user?.id, runBulkSequential]
+  );
+
+  const bulkMarkAsInBill = useCallback(
+    (checklistId: string, itemIds: string[]) => {
+      const target = checklistsRef.current.find((c) => c.id === checklistId);
+      const perms = getChecklistPermissions(target, user?.id);
+      if (!perms.isCreator && !perms.canDoAll && !perms.canPurchase) {
+        Alert.alert(
+          'Permission Restricted',
+          'You do not have permission to mark items purchased in this checklist.'
+        );
+        return;
+      }
+
+      const idSet = new Set(itemIds);
+      const targetItems = (target?.items ?? []).filter((i) => idSet.has(i.id));
+      if (targetItems.length === 0) return;
+
+      const purchasedAt = Date.now();
+      setChecklists((prev) =>
+        prev.map((list) => {
+          if (list.id !== checklistId) return list;
+          return {
+            ...list,
+            items: list.items.map((item) =>
+              idSet.has(item.id)
+                ? {
+                    ...item,
+                    isPurchased: true,
+                    inBill: true,
+                    price: null,
+                    purchasedAt: item.purchasedAt ?? purchasedAt,
+                  }
+                : item
+            ),
+          };
+        })
+      );
+
+      runBulkSequential(
+        checklistId,
+        targetItems.map((item) => {
+          const payload = {
+            ownerId: target?.ownerId,
+            isPurchased: true,
+            inBill: true,
+            price: null,
+            purchasedAt: item.purchasedAt ?? purchasedAt,
+          };
+          return {
+            op: {
+              type: 'item:update',
+              checklistId,
+              itemId: item.id,
+              payload,
+            },
+            apiCall: () => apiUpdateItem(checklistId, item.id, payload),
+          };
+        })
+      );
+    },
+    [user?.id, runBulkSequential]
+  );
+
+  const bulkMarkAsUnpurchased = useCallback(
+    (checklistId: string, itemIds: string[]) => {
+      const target = checklistsRef.current.find((c) => c.id === checklistId);
+      const perms = getChecklistPermissions(target, user?.id);
+      if (!perms.isCreator && !perms.canDoAll && !perms.canPurchase) {
+        Alert.alert(
+          'Permission Restricted',
+          'You do not have permission to update purchase status in this checklist.'
+        );
+        return;
+      }
+
+      const idSet = new Set(itemIds);
+      const targetItems = (target?.items ?? []).filter((i) => idSet.has(i.id) && i.isPurchased);
+      if (targetItems.length === 0) return;
+
+      setChecklists((prev) =>
+        prev.map((list) => {
+          if (list.id !== checklistId) return list;
+          return {
+            ...list,
+            items: list.items.map((item) =>
+              idSet.has(item.id)
+                ? {
+                    ...item,
+                    isPurchased: false,
+                    inBill: false,
+                    price: null,
+                    purchasedAt: null,
+                  }
+                : item
+            ),
+          };
+        })
+      );
+
+      runBulkSequential(
+        checklistId,
+        targetItems.map((item) => {
+          const payload = {
+            ownerId: target?.ownerId,
+            isPurchased: false,
+            inBill: false,
+            price: null,
+            purchasedAt: null,
+          };
+          return {
+            op: {
+              type: 'item:update',
+              checklistId,
+              itemId: item.id,
+              payload,
+            },
+            apiCall: () => apiUpdateItem(checklistId, item.id, payload),
+          };
+        })
+      );
+    },
+    [user?.id, runBulkSequential]
+  );
+
+  const addChecklistMember = useCallback(
+    (
+      checklistId: string,
+      memberUser: UserPreview,
+      permissions: ChecklistMemberPermissions
+    ) => {
+      const target = checklistsRef.current.find((c) => c.id === checklistId);
+      const perms = getChecklistPermissions(target, user?.id);
+      if (!perms.isCreator) {
+        Alert.alert('Creator Only', 'Only the checklist creator can add group members.');
+        return;
+      }
+
+      const normalizedPerms = normalizeChecklistMemberPermissions(permissions);
+      const nextMember: ChecklistMember = {
+        userId: memberUser.id,
+        userCode: memberUser.userCode,
+        name: memberUser.name,
+        shopName: memberUser.shopName || '',
+        profilePhoto: memberUser.profilePhoto ?? null,
+        permissions: normalizedPerms,
+        addedAt: Date.now(),
+      };
+
+      setChecklists((prev) =>
+        prev.map((list) => {
+          if (list.id !== checklistId) return list;
+          const existing = Array.isArray(list.members) ? list.members : [];
+          const filtered = existing.filter((m) => m.userId !== memberUser.id);
+          return {
+            ...list,
+            members: [...filtered, nextMember],
+          };
+        })
+      );
+
+      const payload = {
+        memberUserId: memberUser.id,
+        permissions: normalizedPerms,
+      };
+
+      dispatchMutation({
+        checklistId,
+        op: {
+          type: 'checklist:member:add',
+          checklistId,
+          memberUserId: memberUser.id,
+          payload,
+        },
+        apiCall: () => apiAddChecklistMember(checklistId, payload),
+        onSuccess: (res) => {
+          const synced = normalizeChecklist(res.checklist);
+          setChecklists((prev) => prev.map((c) => (c.id === checklistId ? synced : c)));
+        },
+      });
+    },
+    [user?.id, dispatchMutation]
+  );
+
+  const updateChecklistMemberPermissions = useCallback(
+    (
+      checklistId: string,
+      memberUserId: string,
+      permissions: ChecklistMemberPermissions
+    ) => {
+      const target = checklistsRef.current.find((c) => c.id === checklistId);
+      const perms = getChecklistPermissions(target, user?.id);
+      if (!perms.isCreator) {
+        Alert.alert('Creator Only', 'Only the checklist creator can edit member permissions.');
+        return;
+      }
+
+      const normalizedPerms = normalizeChecklistMemberPermissions(permissions);
+
+      setChecklists((prev) =>
+        prev.map((list) => {
+          if (list.id !== checklistId) return list;
+          const existing = Array.isArray(list.members) ? list.members : [];
+          return {
+            ...list,
+            members: existing.map((m) =>
+              m.userId === memberUserId ? { ...m, permissions: normalizedPerms } : m
+            ),
+          };
+        })
+      );
+
+      const payload = { permissions: normalizedPerms };
+
+      dispatchMutation({
+        checklistId,
+        op: {
+          type: 'checklist:member:update',
+          checklistId,
+          memberUserId,
+          payload,
+        },
+        apiCall: () => apiUpdateChecklistMember(checklistId, memberUserId, payload),
+        onSuccess: (res) => {
+          const synced = normalizeChecklist(res.checklist);
+          setChecklists((prev) => prev.map((c) => (c.id === checklistId ? synced : c)));
+        },
+      });
+    },
+    [user?.id, dispatchMutation]
+  );
+
+  const removeChecklistMember = useCallback(
+    (checklistId: string, memberUserId: string) => {
+      const target = checklistsRef.current.find((c) => c.id === checklistId);
+      const perms = getChecklistPermissions(target, user?.id);
+      const isSelfLeave = Boolean(user?.id && memberUserId === user.id);
+
+      if (!perms.isCreator && !isSelfLeave) {
+        Alert.alert('Creator Only', 'Only the checklist creator can remove group members.');
+        return;
+      }
+
+      if (!perms.isCreator && isSelfLeave) {
+        setChecklists((prev) => prev.filter((list) => list.id !== checklistId));
+        setActiveChecklistId((currentActive) =>
+          currentActive === checklistId ? null : currentActive
+        );
+      } else {
+        setChecklists((prev) =>
+          prev.map((list) => {
+            if (list.id !== checklistId) return list;
+            const existing = Array.isArray(list.members) ? list.members : [];
+            return {
+              ...list,
+              members: existing.filter((m) => m.userId !== memberUserId),
+            };
+          })
+        );
+      }
+
+      dispatchMutation({
+        checklistId,
+        op: {
+          type: 'checklist:member:remove',
+          checklistId,
+          memberUserId,
+        },
+        apiCall: () => apiRemoveChecklistMember(checklistId, memberUserId),
+        onSuccess: (res) => {
+          if (!perms.isCreator && isSelfLeave) return;
+          const synced = normalizeChecklist(res.checklist);
+          setChecklists((prev) => prev.map((c) => (c.id === checklistId ? synced : c)));
+        },
+      });
+    },
+    [user?.id, dispatchMutation]
   );
 
   const activeChecklist = useMemo(
@@ -1280,17 +1776,11 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
     [checklists, activeChecklistId]
   );
 
-  const ownChecklists = useMemo(
-    () => (!activeWorkspaceOwnerId ? checklists : remoteOwnChecklists),
-    [activeWorkspaceOwnerId, checklists, remoteOwnChecklists]
-  );
-
   const resolvedActiveChecklistId = activeChecklist?.id ?? null;
 
   const contextValue = useMemo<ChecklistContextValue>(
     () => ({
       checklists,
-      ownChecklists,
       activeChecklistId: resolvedActiveChecklistId,
       activeChecklist,
       isLoaded,
@@ -1310,10 +1800,16 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
       deleteItem,
       markAsPurchased,
       markAsUnpurchased,
+      bulkIncrementQuantity,
+      bulkDeleteItems,
+      bulkMarkAsInBill,
+      bulkMarkAsUnpurchased,
+      addChecklistMember,
+      updateChecklistMemberPermissions,
+      removeChecklistMember,
     }),
     [
       checklists,
-      ownChecklists,
       resolvedActiveChecklistId,
       activeChecklist,
       isLoaded,
@@ -1333,6 +1829,13 @@ export function ChecklistProvider({ children }: PropsWithChildren) {
       deleteItem,
       markAsPurchased,
       markAsUnpurchased,
+      bulkIncrementQuantity,
+      bulkDeleteItems,
+      bulkMarkAsInBill,
+      bulkMarkAsUnpurchased,
+      addChecklistMember,
+      updateChecklistMemberPermissions,
+      removeChecklistMember,
     ]
   );
 

@@ -1,4 +1,8 @@
+import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
 import { memo, useCallback, useMemo, useState } from 'react';
+
+import { CardBackdropImage } from '@/components/ui/CardBackdropImage';
 import {
   ActivityIndicator,
   FlatList,
@@ -17,16 +21,15 @@ import { AmbientBackground } from '@/components/AmbientBackground';
 import { ChecklistDetailModal } from '@/components/history/ChecklistDetailModal';
 import { NotionCalendarView } from '@/components/history/NotionCalendarView';
 import { MenuButton } from '@/components/menu/MenuButton';
-import { WorkspaceBanner } from '@/components/menu/WorkspaceBanner';
+import { UserAvatar } from '@/components/menu/UserAvatar';
 import { ActorBadge } from '@/components/ui/ActorBadge';
 import { AnimatedCardPressable } from '@/components/ui/AnimatedCardPressable';
-import { GlassCard } from '@/components/ui/GlassCard';
 import { Icon3D } from '@/components/ui/Icon3D';
 import { PaymentModeBadge } from '@/components/ui/PaymentModeBadge';
-import { BottomTabInset, FontFamily, IosShadow, Radii, Spacing } from '@/constants/theme';
+import { BottomTabInset, FontFamily, IosShadow, Radii, Spacing, getCategoryChipColors } from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
 import { useChecklistContext } from '@/context/ChecklistContext';
-import { useKeyboardInset } from '@/hooks/use-keyboard-inset';
+import { useMeasuredKeyboardAvoidance } from '@/hooks/use-keyboard-inset';
 import { useResponsive } from '@/hooks/use-responsive';
 import { useTheme, useThemeMode } from '@/hooks/use-theme';
 import { Checklist, ChecklistItem } from '@/types/checklist';
@@ -37,6 +40,7 @@ import {
   formatQuantity,
   formatShortDate,
   formatWeightKg,
+  getChecklistPermissions,
   getChecklistStats,
 } from '@/utils/checklist-helpers';
 
@@ -55,48 +59,66 @@ const purchasedItemKeyExtractor = (entry: PurchasedItemEntry) => entry.key;
 const HistoryChecklistCard = memo(function HistoryChecklistCard({
   item,
   cardPadding,
-  edgePadding,
   horizontalPadding,
   isCompact,
-  isTablet,
   onSelect,
 }: {
   item: Checklist;
   cardPadding: number;
-  edgePadding: number;
   horizontalPadding: number;
   isCompact: boolean;
-  isTablet: boolean;
   onSelect: (checklist: Checklist) => void;
 }) {
   const theme = useTheme();
   const stats = getChecklistStats(item);
+  const members = Array.isArray(item.members) ? item.members : [];
+  const memberCount = members.length;
   const isOverBudget = stats.remainingAmount < 0;
+  const avatarPeople = [
+    ...(item.createdBy
+      ? [
+          {
+            id: item.createdBy.id,
+            name: item.createdBy.name,
+            photo: item.createdBy.profilePhoto,
+          },
+        ]
+      : []),
+    ...members.map((m) => ({ id: m.userId, name: m.name, photo: m.profilePhoto })),
+  ].slice(0, 3);
 
   return (
-    <View style={[styles.rowWrap, { paddingHorizontal: edgePadding }]}>
+    <View style={[styles.rowWrap, { paddingHorizontal: horizontalPadding }]}>
       <AnimatedCardPressable
         onPress={() => onSelect(item)}
         activeBorderColor={theme.primary}
-        borderRadius={isTablet ? Radii.card : 0}
+        borderRadius={Radii.card}
         style={[
           styles.historyCard,
-          isTablet && IosShadow,
-          !isTablet && styles.flushCard,
+          IosShadow,
           {
             backgroundColor: theme.card,
             borderColor: theme.border,
             paddingVertical: cardPadding,
-            paddingHorizontal: isTablet ? cardPadding : horizontalPadding,
+            paddingHorizontal: cardPadding,
           },
         ]}>
+        <CardBackdropImage seed={item.id} />
         <View style={styles.historyHeader}>
+          <Icon3D name="check" size="md" tone="sage" />
           <View style={styles.historyTitleCol}>
             <View style={styles.badgesRow}>
               <PaymentModeBadge method={item.paymentMethod} compact />
               <View style={[styles.pill, { backgroundColor: theme.successBg }]}>
                 <Text style={[styles.pillText, { color: theme.success }]}>Completed</Text>
               </View>
+              {memberCount > 0 ? (
+                <View style={[styles.pill, { backgroundColor: theme.secondaryBg }]}>
+                  <Text style={[styles.pillText, { color: theme.secondary }]}>
+                    Group • {memberCount + 1}
+                  </Text>
+                </View>
+              ) : null}
             </View>
 
             <Text style={[styles.historyTitle, { color: theme.text }]}>{item.title}</Text>
@@ -111,14 +133,33 @@ const HistoryChecklistCard = memo(function HistoryChecklistCard({
             </View>
           </View>
 
-          <Text style={[styles.expandHint, { color: theme.primary }]}>Details ›</Text>
+          <View style={styles.historyRightCol}>
+            <Text style={[styles.expandHint, { color: theme.deepSlate }]}>Details ›</Text>
+            {avatarPeople.length > 0 ? (
+              <View style={styles.avatarStack}>
+                {avatarPeople.map((person, idx) => (
+                  <View
+                    key={`${person.id}-${idx}`}
+                    style={[
+                      styles.avatarStackItem,
+                      {
+                        borderColor: theme.card,
+                        marginLeft: idx === 0 ? 0 : -7,
+                      },
+                    ]}>
+                    <UserAvatar name={person.name} photo={person.photo} size={20} />
+                  </View>
+                ))}
+              </View>
+            ) : null}
+          </View>
         </View>
 
         <View
           style={[
             styles.historyMetricsRow,
             isCompact && styles.historyMetricsRowCompact,
-            { backgroundColor: theme.inputBg, borderColor: theme.border },
+            { backgroundColor: theme.elevatedSurface, borderColor: theme.border },
           ]}>
           <View style={[styles.historyMetricCell, isCompact && styles.historyMetricCellCompact]}>
             <Text style={[styles.historyMetricLabel, { color: theme.textSecondary }]}>Budget</Text>
@@ -131,7 +172,7 @@ const HistoryChecklistCard = memo(function HistoryChecklistCard({
           ) : null}
           <View style={[styles.historyMetricCell, isCompact && styles.historyMetricCellCompact]}>
             <Text style={[styles.historyMetricLabel, { color: theme.textSecondary }]}>Spent</Text>
-            <Text style={[styles.historyMetricValue, { color: theme.primary }]} numberOfLines={1}>
+            <Text style={[styles.historyMetricValue, { color: theme.deepSlate }]} numberOfLines={1}>
               {formatPrice(stats.totalSpent)}
             </Text>
           </View>
@@ -145,7 +186,7 @@ const HistoryChecklistCard = memo(function HistoryChecklistCard({
             <Text
               style={[
                 styles.historyMetricValue,
-                { color: isOverBudget ? theme.danger : theme.success },
+                { color: isOverBudget ? theme.dangerText : theme.success },
               ]}
               numberOfLines={1}>
               {formatPrice(stats.remainingAmount)}
@@ -160,39 +201,52 @@ const HistoryChecklistCard = memo(function HistoryChecklistCard({
 const HistoryPurchasedItemRow = memo(function HistoryPurchasedItemRow({
   entry,
   cardPadding,
-  edgePadding,
   horizontalPadding,
-  isTablet,
 }: {
   entry: PurchasedItemEntry;
   cardPadding: number;
-  edgePadding: number;
   horizontalPadding: number;
-  isTablet: boolean;
 }) {
   const theme = useTheme();
+  const { isDark } = useThemeMode();
   const weightLabel = formatItemWeight(entry.item);
+  const categoryColors = entry.item.category
+    ? getCategoryChipColors(entry.item.category, isDark)
+    : null;
 
   return (
-    <View style={[styles.rowWrap, { paddingHorizontal: edgePadding }]}>
+    <View style={[styles.rowWrap, { paddingHorizontal: horizontalPadding }]}>
       <View
         style={[
           styles.itemLogCard,
-          isTablet && IosShadow,
-          !isTablet && styles.flushCard,
+          IosShadow,
           {
             backgroundColor: theme.card,
             borderColor: theme.border,
             paddingVertical: cardPadding,
-            paddingHorizontal: isTablet ? cardPadding : horizontalPadding,
+            paddingHorizontal: cardPadding,
           },
         ]}>
+        <CardBackdropImage scene="leaves" />
+        <Icon3D
+          name={entry.item.inBill ? 'receipt' : 'basket'}
+          size="md"
+          tone={entry.item.inBill ? 'slate' : 'sage'}
+        />
         <View style={styles.itemLogLeft}>
           <View style={styles.itemLogTopLine}>
             <Text style={[styles.itemLogName, { color: theme.text }]}>{entry.item.name}</Text>
-            {entry.item.category ? (
-              <View style={[styles.pill, { backgroundColor: theme.secondaryBg }]}>
-                <Text style={[styles.pillText, { color: theme.secondary }]}>
+            {entry.item.category && categoryColors ? (
+              <View
+                style={[
+                  styles.pill,
+                  {
+                    backgroundColor: categoryColors.bg,
+                    borderColor: categoryColors.border,
+                    borderWidth: 1,
+                  },
+                ]}>
+                <Text style={[styles.pillText, { color: categoryColors.text }]}>
                   {entry.item.category}
                 </Text>
               </View>
@@ -214,13 +268,13 @@ const HistoryPurchasedItemRow = memo(function HistoryPurchasedItemRow({
           style={[
             styles.priceTag,
             {
-              backgroundColor: entry.item.inBill ? theme.secondaryBg : theme.successBg,
+              backgroundColor: entry.item.inBill ? theme.primaryBg : theme.successBg,
             },
           ]}>
           <Text
             style={[
               styles.priceTagText,
-              { color: entry.item.inBill ? theme.secondary : theme.success },
+              { color: entry.item.inBill ? theme.deepSlate : theme.success },
             ]}>
             {entry.item.inBill
               ? 'In Bill'
@@ -238,29 +292,35 @@ export default function HistoryScreen() {
   const theme = useTheme();
   const { isDark } = useThemeMode();
   const safeAreaInsets = useSafeAreaInsets();
-  const keyboardHeight = useKeyboardInset();
-  const { isCompact, isNarrow, isTablet, horizontalPadding, cardPadding } = useResponsive();
-  const edgePadding = isTablet ? horizontalPadding : 0;
-  const { isViewingConnector, activePermissions, switchWorkspace } = useAuth();
+  const { keyboardHeight, androidBottomInset, onContainerLayout } = useMeasuredKeyboardAvoidance();
+  const { isCompact, isNarrow, horizontalPadding, cardPadding } = useResponsive();
+  const { user } = useAuth();
   const { checklists, isLoaded } = useChecklistContext();
 
   const [historyTab, setHistoryTab] = useState<HistoryTab>('calendar');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedDetailChecklist, setSelectedDetailChecklist] = useState<Checklist | null>(null);
 
-  const canViewHistory = !isViewingConnector || activePermissions.canViewHistory;
+  const visibleHistoryChecklists = useMemo(
+    () =>
+      checklists.filter((list) => {
+        const perms = getChecklistPermissions(list, user?.id);
+        return perms.isCreator || perms.canDoAll || perms.canViewHistory;
+      }),
+    [checklists, user?.id]
+  );
 
   const completedChecklists = useMemo(
     () =>
-      checklists
+      visibleHistoryChecklists
         .filter((list) => list.isCompleted)
         .sort((a, b) => (b.completedAt ?? b.createdAt) - (a.completedAt ?? a.createdAt)),
-    [checklists]
+    [visibleHistoryChecklists]
   );
 
   const purchasedItemsLog = useMemo<PurchasedItemEntry[]>(() => {
     const entries: PurchasedItemEntry[] = [];
-    for (const list of checklists) {
+    for (const list of visibleHistoryChecklists) {
       for (const item of list.items) {
         if (item.isPurchased) {
           entries.push({
@@ -274,17 +334,16 @@ export default function HistoryScreen() {
     return entries.sort(
       (a, b) => (b.item.purchasedAt ?? b.item.createdAt) - (a.item.purchasedAt ?? a.item.createdAt)
     );
-  }, [checklists]);
+  }, [visibleHistoryChecklists]);
 
-  // History search strictly searches ONLY by checklist name
   const filteredCalendarChecklists = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    const sorted = [...checklists].sort(
+    const sorted = [...visibleHistoryChecklists].sort(
       (a, b) => (b.completedAt ?? b.createdAt) - (a.completedAt ?? a.createdAt)
     );
     if (!q) return sorted;
     return sorted.filter((list) => list.title.toLowerCase().includes(q));
-  }, [checklists, searchQuery]);
+  }, [visibleHistoryChecklists, searchQuery]);
 
   const filteredCompletedChecklists = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -300,29 +359,29 @@ export default function HistoryScreen() {
 
   const totals = useMemo(() => {
     let totalSpent = 0;
-    for (const list of checklists) {
+    for (const list of visibleHistoryChecklists) {
       totalSpent += getChecklistStats(list).totalSpent;
     }
+    const activeLists = Math.max(0, visibleHistoryChecklists.length - completedChecklists.length);
     return {
       completedTrips: completedChecklists.length,
       itemsPurchased: purchasedItemsLog.length,
+      activeLists,
       totalSpent: Math.round(totalSpent * 100) / 100,
     };
-  }, [checklists, completedChecklists.length, purchasedItemsLog.length]);
+  }, [visibleHistoryChecklists, completedChecklists.length, purchasedItemsLog.length]);
 
   const renderCompletedChecklist = useCallback(
     ({ item }: { item: Checklist }) => (
       <HistoryChecklistCard
         item={item}
         cardPadding={cardPadding}
-        edgePadding={edgePadding}
         horizontalPadding={horizontalPadding}
         isCompact={isCompact}
-        isTablet={isTablet}
         onSelect={setSelectedDetailChecklist}
       />
     ),
-    [cardPadding, edgePadding, horizontalPadding, isCompact, isTablet]
+    [cardPadding, horizontalPadding, isCompact]
   );
 
   const renderPurchasedItem = useCallback(
@@ -330,12 +389,10 @@ export default function HistoryScreen() {
       <HistoryPurchasedItemRow
         entry={entry}
         cardPadding={cardPadding}
-        edgePadding={edgePadding}
         horizontalPadding={horizontalPadding}
-        isTablet={isTablet}
       />
     ),
-    [cardPadding, edgePadding, horizontalPadding, isTablet]
+    [cardPadding, horizontalPadding]
   );
 
   const topPadding =
@@ -345,12 +402,19 @@ export default function HistoryScreen() {
       ? Spacing.three
       : safeAreaInsets.bottom + BottomTabInset + Spacing.four;
 
+  const activeSegmentBg = theme.primary;
+
   const renderTopHeader = () => (
-    <View
+    <LinearGradient
+      colors={[
+        theme.historyHeaderGradient[0],
+        theme.historyHeaderGradient[1],
+        isDark ? 'rgba(16, 24, 32, 0)' : 'rgba(241, 246, 249, 0)',
+      ]}
+      locations={[0, 0.72, 1]}
       style={[
         styles.topHeaderBar,
         {
-          backgroundColor: theme.heroSurface,
           paddingTop: topPadding,
           paddingHorizontal: horizontalPadding,
         },
@@ -365,8 +429,8 @@ export default function HistoryScreen() {
                 borderColor: theme.heroGlassPillBorder,
               },
             ]}>
-            <View style={[styles.eyebrowDot, { backgroundColor: theme.heroOnSurface }]} />
-            <Text style={[styles.eyebrowText, { color: theme.heroOnSurface }]}>
+            <View style={[styles.eyebrowDot, { backgroundColor: theme.deepSlate }]} />
+            <Text style={[styles.eyebrowText, { color: theme.deepSlate }]}>
               HISTORY & ANALYTICS
             </Text>
           </View>
@@ -384,74 +448,188 @@ export default function HistoryScreen() {
         </View>
         <MenuButton variant="hero" />
       </View>
-    </View>
+    </LinearGradient>
   );
+
+  const hasAnyAnalytics =
+    totals.completedTrips + totals.itemsPurchased + totals.activeLists > 0;
+  const segWeightTrips = hasAnyAnalytics ? Math.max(1, totals.completedTrips * 2) : 2;
+  const segWeightItems = hasAnyAnalytics ? Math.max(1.2, Math.min(6, totals.itemsPurchased * 0.6)) : 3;
+  const segWeightActive = hasAnyAnalytics ? Math.max(1, totals.activeLists * 2) : 2;
+  const segWeightSpend = totals.totalSpent > 0 ? 2.5 : 1.5;
 
   const listHeader = (
     <View style={styles.headerContent}>
       {renderTopHeader()}
 
-      <View style={[styles.bodyHeaderWrap, { paddingHorizontal: edgePadding }]}>
+      <View style={[styles.bodyHeaderWrap, { paddingHorizontal: horizontalPadding }]}>
+        {/* Image 1 Screen 2: Analytics Card with colored icon, watermark, dots & segmented bar */}
         <View
           style={[
-            styles.descCallout,
-            !isTablet && styles.flushCard,
+            styles.analyticsCard,
+            IosShadow,
             {
               backgroundColor: theme.card,
               borderColor: theme.border,
-              borderLeftColor: isDark ? 'rgba(255, 255, 255, 0.28)' : theme.secondary,
-              paddingHorizontal: horizontalPadding,
+              paddingHorizontal: cardPadding,
+              paddingVertical: cardPadding,
             },
           ]}>
-          <Text style={[styles.screenSubtitle, { color: theme.textSecondary }]}>
-            Select a date on the calendar to see its checklists, then tap any checklist to inspect
-            items, contributors, payments, and remaining balance.
-          </Text>
+          <CardBackdropImage scene="mountains" />
+          <View style={styles.analyticsTopRow}>
+            <View style={styles.analyticsTitleGroup}>
+              <Icon3D name="receipt" size="sm" tone="plum" />
+              <Text style={[styles.analyticsTitle, { color: theme.text }]}>Analytics</Text>
+            </View>
+            <View
+              style={[
+                styles.analyticsPeriodPill,
+                { backgroundColor: theme.elevatedSurface, borderColor: theme.border },
+              ]}>
+              <Text style={[styles.analyticsPeriodText, { color: theme.textSecondary }]}>
+                All Time
+              </Text>
+            </View>
+          </View>
+
+          <View style={styles.analyticsGrid}>
+            <View style={[styles.analyticsRow, isCompact && styles.analyticsRowCompact]}>
+              <View style={styles.analyticsStatItem}>
+                <View style={[styles.analyticsDot, { backgroundColor: theme.warningSoft }]} />
+                <Text
+                  style={[
+                    styles.analyticsStatLabel,
+                    isCompact && styles.analyticsStatLabelCompact,
+                    { color: theme.textSecondary },
+                  ]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.82}>
+                  Trips Done
+                </Text>
+                <Text
+                  style={[
+                    styles.analyticsStatValue,
+                    isCompact && styles.analyticsStatValueCompact,
+                    { color: theme.text },
+                  ]}>
+                  {totals.completedTrips}
+                </Text>
+              </View>
+
+              <View style={styles.analyticsStatItem}>
+                <View style={[styles.analyticsDot, { backgroundColor: theme.primary }]} />
+                <Text
+                  style={[
+                    styles.analyticsStatLabel,
+                    isCompact && styles.analyticsStatLabelCompact,
+                    { color: theme.textSecondary },
+                  ]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.82}>
+                  Total Spend
+                </Text>
+                <Text
+                  style={[
+                    styles.analyticsStatValue,
+                    isCompact && styles.analyticsStatValueCompact,
+                    { color: theme.deepSlate },
+                  ]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.82}>
+                  {formatPrice(totals.totalSpent)}
+                </Text>
+              </View>
+            </View>
+
+            <View style={[styles.analyticsRow, isCompact && styles.analyticsRowCompact]}>
+              <View style={styles.analyticsStatItem}>
+                <View style={[styles.analyticsDot, { backgroundColor: theme.successSoft }]} />
+                <Text
+                  style={[
+                    styles.analyticsStatLabel,
+                    isCompact && styles.analyticsStatLabelCompact,
+                    { color: theme.textSecondary },
+                  ]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.82}>
+                  Items Bought
+                </Text>
+                <Text
+                  style={[
+                    styles.analyticsStatValue,
+                    isCompact && styles.analyticsStatValueCompact,
+                    { color: theme.success },
+                  ]}>
+                  {totals.itemsPurchased}
+                </Text>
+              </View>
+
+              <View style={styles.analyticsStatItem}>
+                <View style={[styles.analyticsDot, { backgroundColor: theme.lavenderText }]} />
+                <Text
+                  style={[
+                    styles.analyticsStatLabel,
+                    isCompact && styles.analyticsStatLabelCompact,
+                    { color: theme.textSecondary },
+                  ]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.82}>
+                  Active Lists
+                </Text>
+                <Text
+                  style={[
+                    styles.analyticsStatValue,
+                    isCompact && styles.analyticsStatValueCompact,
+                    { color: theme.text },
+                  ]}>
+                  {totals.activeLists}
+                </Text>
+              </View>
+            </View>
+          </View>
+
+          <View style={styles.segmentedBarRow}>
+            <View
+              style={[
+                styles.segmentedBarPiece,
+                { flex: segWeightItems, backgroundColor: theme.successSoft },
+              ]}
+            />
+            <View
+              style={[
+                styles.segmentedBarPiece,
+                { flex: segWeightSpend, backgroundColor: theme.primary },
+              ]}
+            />
+            <View
+              style={[
+                styles.segmentedBarPiece,
+                {
+                  flex: segWeightActive,
+                  backgroundColor: isDark ? theme.lavenderText : theme.lavender,
+                },
+              ]}
+            />
+            <View
+              style={[
+                styles.segmentedBarPiece,
+                { flex: segWeightTrips, backgroundColor: theme.warningSoft },
+              ]}
+            />
+          </View>
         </View>
-
-        <WorkspaceBanner />
-
-        <GlassCard
-          fullBleed={!isTablet}
-          style={[
-            styles.summaryCard,
-            isCompact && styles.summaryCardCompact,
-            { paddingHorizontal: isTablet ? 12 : horizontalPadding },
-          ]}>
-          <View style={[styles.summaryItem, isCompact && styles.summaryItemCompact]}>
-            <Text style={[styles.summaryLabel, { color: theme.secondary }]}>Trips Done</Text>
-            <Text style={[styles.summaryValue, { color: theme.secondary }]}>
-              {totals.completedTrips}
-            </Text>
-          </View>
-          {!isCompact ? (
-            <View style={[styles.summaryDivider, { backgroundColor: theme.border }]} />
-          ) : null}
-          <View style={[styles.summaryItem, isCompact && styles.summaryItemCompact]}>
-            <Text style={[styles.summaryLabel, { color: theme.textSecondary }]}>Items Bought</Text>
-            <Text style={[styles.summaryValue, { color: theme.success }]}>
-              {totals.itemsPurchased}
-            </Text>
-          </View>
-          {!isCompact ? (
-            <View style={[styles.summaryDivider, { backgroundColor: theme.border }]} />
-          ) : null}
-          <View style={[styles.summaryItem, isCompact && styles.summaryItemFullCompact]}>
-            <Text style={[styles.summaryLabel, { color: theme.textSecondary }]}>Total Spend</Text>
-            <Text style={[styles.summaryValue, { color: theme.primary }]} numberOfLines={1}>
-              {formatPrice(totals.totalSpent)}
-            </Text>
-          </View>
-        </GlassCard>
 
         <View
           style={[
             styles.segmentedControl,
-            !isTablet && styles.flushCard,
             {
-              backgroundColor: isDark ? theme.inputBg : theme.backgroundElement,
+              backgroundColor: theme.lightBlue,
               borderColor: theme.border,
-              paddingHorizontal: isTablet ? 4 : horizontalPadding,
             },
           ]}>
           <Pressable
@@ -459,9 +637,7 @@ export default function HistoryScreen() {
             style={[
               styles.segmentBtn,
               historyTab === 'calendar' && {
-                backgroundColor: isDark ? theme.backgroundElement : theme.card,
-                borderColor: isDark ? 'rgba(255, 255, 255, 0.16)' : 'transparent',
-                borderWidth: isDark ? 1 : 0,
+                backgroundColor: activeSegmentBg,
               },
             ]}>
             <Text
@@ -469,11 +645,13 @@ export default function HistoryScreen() {
                 styles.segmentText,
                 isNarrow && styles.segmentTextNarrow,
                 {
-                  color: historyTab === 'calendar' ? theme.primary : theme.textSecondary,
+                  color: historyTab === 'calendar' ? theme.primaryText : theme.deepSlate,
                   fontFamily: historyTab === 'calendar' ? FontFamily.bold : FontFamily.medium,
                 },
               ]}
-              numberOfLines={1}>
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.8}>
               Calendar
             </Text>
           </Pressable>
@@ -483,9 +661,7 @@ export default function HistoryScreen() {
             style={[
               styles.segmentBtn,
               historyTab === 'checklists' && {
-                backgroundColor: isDark ? theme.backgroundElement : theme.card,
-                borderColor: isDark ? 'rgba(255, 255, 255, 0.16)' : 'transparent',
-                borderWidth: isDark ? 1 : 0,
+                backgroundColor: activeSegmentBg,
               },
             ]}>
             <Text
@@ -493,12 +669,14 @@ export default function HistoryScreen() {
                 styles.segmentText,
                 isNarrow && styles.segmentTextNarrow,
                 {
-                  color: historyTab === 'checklists' ? theme.primary : theme.textSecondary,
+                  color: historyTab === 'checklists' ? theme.primaryText : theme.deepSlate,
                   fontFamily: historyTab === 'checklists' ? FontFamily.bold : FontFamily.medium,
                 },
               ]}
-              numberOfLines={1}>
-              {isNarrow
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.8}>
+              {isCompact
                 ? `Done (${completedChecklists.length})`
                 : `Completed (${completedChecklists.length})`}
             </Text>
@@ -509,9 +687,7 @@ export default function HistoryScreen() {
             style={[
               styles.segmentBtn,
               historyTab === 'items' && {
-                backgroundColor: isDark ? theme.backgroundElement : theme.card,
-                borderColor: isDark ? 'rgba(255, 255, 255, 0.16)' : 'transparent',
-                borderWidth: isDark ? 1 : 0,
+                backgroundColor: activeSegmentBg,
               },
             ]}>
             <Text
@@ -519,11 +695,13 @@ export default function HistoryScreen() {
                 styles.segmentText,
                 isNarrow && styles.segmentTextNarrow,
                 {
-                  color: historyTab === 'items' ? theme.secondary : theme.textSecondary,
+                  color: historyTab === 'items' ? theme.primaryText : theme.deepSlate,
                   fontFamily: historyTab === 'items' ? FontFamily.bold : FontFamily.medium,
                 },
               ]}
-              numberOfLines={1}>
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.8}>
               Items ({purchasedItemsLog.length})
             </Text>
           </Pressable>
@@ -532,11 +710,10 @@ export default function HistoryScreen() {
         <View
           style={[
             styles.searchBox,
-            !isTablet && styles.flushCard,
+            IosShadow,
             {
               backgroundColor: theme.card,
               borderColor: theme.border,
-              paddingHorizontal: horizontalPadding,
             },
           ]}>
           <Icon3D name="search" size="xs" tone="stone" />
@@ -544,7 +721,7 @@ export default function HistoryScreen() {
             value={searchQuery}
             onChangeText={setSearchQuery}
             placeholder="Search checklist by name..."
-            placeholderTextColor={theme.textSecondary}
+            placeholderTextColor={theme.placeholder}
             style={[styles.searchInput, { color: theme.text }]}
             accessibilityLabel="Search checklist by name"
           />
@@ -564,7 +741,7 @@ export default function HistoryScreen() {
   if (!isLoaded) {
     return (
       <View style={[styles.screen, { backgroundColor: theme.background }]}>
-        <AmbientBackground />
+        <AmbientBackground variant="history" />
         {renderTopHeader()}
         <View style={[styles.fullCenterBody, { paddingBottom: bottomPadding }]}>
           <ActivityIndicator size="small" color={theme.primary} />
@@ -576,56 +753,18 @@ export default function HistoryScreen() {
     );
   }
 
-  if (!canViewHistory) {
-    return (
-      <View style={[styles.screen, { backgroundColor: theme.background }]}>
-        <AmbientBackground />
-        {renderTopHeader()}
-        <View
-          style={[
-            styles.restrictedWrap,
-            {
-              backgroundColor: theme.card,
-              paddingHorizontal: 0,
-              paddingTop: Spacing.three,
-              paddingBottom: bottomPadding,
-            },
-          ]}>
-          <WorkspaceBanner />
-          <View style={[styles.restrictedCenter, { paddingHorizontal: horizontalPadding }]}>
-            <Icon3D name="lock" size="xl" tone="amber" />
-            <Text style={[styles.emptyTitle, { color: theme.text }]}>
-              History Access Restricted
-            </Text>
-            <Text style={[styles.emptySubtitle, { color: theme.textSecondary }]}>
-              The owner of this workspace has not enabled "Can View History" for your connection.
-            </Text>
-            <Pressable
-              onPress={() => switchWorkspace(null)}
-              style={({ pressed }) => [
-                styles.backOwnBtn,
-                { backgroundColor: theme.primary },
-                pressed && styles.pressed,
-              ]}>
-              <Text style={[styles.backOwnBtnText, { color: theme.primaryText }]}>
-                Switch to Own History
-              </Text>
-            </Pressable>
-          </View>
-        </View>
-      </View>
-    );
-  }
-
   return (
     <KeyboardAvoidingView
+      onLayout={onContainerLayout}
       style={[
         styles.screen,
         { backgroundColor: theme.background },
-        Platform.OS === 'android' && keyboardHeight > 0 ? { paddingBottom: keyboardHeight } : null,
+        Platform.OS === 'android' && androidBottomInset > 0
+          ? { paddingBottom: androidBottomInset }
+          : null,
       ]}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <AmbientBackground />
+      <AmbientBackground variant="history" />
       {historyTab === 'calendar' ? (
         <ScrollView
           style={styles.foregroundList}
@@ -639,17 +778,17 @@ export default function HistoryScreen() {
             },
           ]}>
           {listHeader}
-          <View style={[styles.calendarBodyWrap, { paddingHorizontal: edgePadding }]}>
+          <View style={[styles.calendarBodyWrap, { paddingHorizontal: horizontalPadding }]}>
             {searchQuery.trim().length > 0 ? (
               <View
                 style={[
                   styles.searchResultsCard,
-                  !isTablet && styles.flushCard,
+                  IosShadow,
                   {
                     backgroundColor: theme.card,
                     borderColor: theme.border,
                     paddingVertical: cardPadding,
-                    paddingHorizontal: isTablet ? cardPadding : horizontalPadding,
+                    paddingHorizontal: cardPadding,
                   },
                 ]}>
                 <View style={styles.searchResultsHeader}>
@@ -664,10 +803,10 @@ export default function HistoryScreen() {
                   <View
                     style={[
                       styles.searchEmptyBox,
-                      { backgroundColor: theme.inputBg, borderColor: theme.border },
+                      { backgroundColor: theme.elevatedSurface, borderColor: theme.border },
                     ]}>
                     <Text style={[styles.emptySubtitle, { color: theme.textSecondary }]}>
-                      No checklists named "{searchQuery.trim()}" found.
+                      No checklists named &quot;{searchQuery.trim()}&quot; found.
                     </Text>
                   </View>
                 ) : (
@@ -680,9 +819,10 @@ export default function HistoryScreen() {
                           key={list.id}
                           onPress={() => setSelectedDetailChecklist(list)}
                           activeBorderColor={theme.primary}
+                          borderRadius={Radii.inner}
                           style={[
                             styles.searchResultRow,
-                            { backgroundColor: theme.inputBg, borderColor: theme.border },
+                            { backgroundColor: theme.elevatedSurface, borderColor: theme.border },
                           ]}>
                           <View style={styles.searchResultLeft}>
                             <View style={styles.badgesRow}>
@@ -757,15 +897,15 @@ export default function HistoryScreen() {
           ]}
           ItemSeparatorComponent={HistorySeparator}
           ListEmptyComponent={
-            <View style={[styles.emptyWrap, { paddingHorizontal: edgePadding }]}>
+            <View style={[styles.emptyWrap, { paddingHorizontal: horizontalPadding }]}>
               <View
                 style={[
                   styles.emptyCard,
-                  !isTablet && styles.flushEmptyCard,
+                  IosShadow,
                   {
                     backgroundColor: theme.card,
                     borderColor: theme.border,
-                    paddingHorizontal: horizontalPadding,
+                    paddingHorizontal: cardPadding,
                   },
                 ]}>
                 <Icon3D name="history" size="xl" tone="slate" />
@@ -805,15 +945,15 @@ export default function HistoryScreen() {
           ]}
           ItemSeparatorComponent={HistorySeparator}
           ListEmptyComponent={
-            <View style={[styles.emptyWrap, { paddingHorizontal: edgePadding }]}>
+            <View style={[styles.emptyWrap, { paddingHorizontal: horizontalPadding }]}>
               <View
                 style={[
                   styles.emptyCard,
-                  !isTablet && styles.flushEmptyCard,
+                  IosShadow,
                   {
                     backgroundColor: theme.card,
                     borderColor: theme.border,
-                    paddingHorizontal: horizontalPadding,
+                    paddingHorizontal: cardPadding,
                   },
                 ]}>
                 <Icon3D name="receipt" size="xl" tone="plum" />
@@ -858,33 +998,9 @@ const styles = StyleSheet.create({
     gap: 10,
     zIndex: 1,
   },
-  restrictedWrap: {
-    flex: 1,
-    width: '100%',
-    gap: Spacing.three,
-    zIndex: 1,
-  },
-  restrictedCenter: {
-    flex: 1,
-    width: '100%',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 10,
-  },
-  backOwnBtn: {
-    marginTop: 8,
-    paddingHorizontal: 18,
-    paddingVertical: 11,
-    borderRadius: Radii.button,
-  },
-  backOwnBtnText: {
-    fontFamily: FontFamily.bold,
-    fontSize: 13,
-  },
   topHeaderBar: {
     width: '100%',
     paddingBottom: Spacing.three,
-    borderBottomWidth: 0,
     zIndex: 2,
   },
   listContent: {
@@ -892,7 +1008,7 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   headerContent: {
-    gap: Spacing.three + 2,
+    gap: Spacing.two + 4,
     marginBottom: Spacing.three + 2,
   },
   bodyHeaderWrap: {
@@ -949,55 +1065,116 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     lineHeight: 18,
   },
-  descCallout: {
-    borderRadius: Radii.inner,
+  analyticsCard: {
+    borderRadius: 22,
     borderWidth: 1,
-    borderLeftWidth: 3.5,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
+    gap: 14,
+    overflow: 'hidden',
+    position: 'relative',
   },
-  screenSubtitle: {
-    fontFamily: FontFamily.medium,
-    fontSize: 12.5,
-    lineHeight: 19,
+  cardCornerWatermark: {
+    position: 'absolute',
+    right: 2,
+    bottom: -2,
+    width: 96,
+    height: 96,
+    opacity: 0.30,
   },
-  summaryCard: {
+  itemLogWatermark: {
+    position: 'absolute',
+    right: 2,
+    bottom: -2,
+    width: 82,
+    height: 82,
+    opacity: 0.25,
+  },
+  analyticsTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: Radii.card,
+    justifyContent: 'space-between',
+    zIndex: 2,
+  },
+  analyticsTitleGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+  },
+  analyticsTitle: {
+    fontFamily: FontFamily.extrabold,
+    fontSize: 17.5,
+  },
+  analyticsPeriodPill: {
+    paddingHorizontal: 11,
+    paddingVertical: 5,
+    borderRadius: 999,
     borderWidth: 1,
-    paddingVertical: 16,
-    paddingHorizontal: 12,
   },
-  summaryCardCompact: {
-    flexWrap: 'wrap',
+  analyticsPeriodText: {
+    fontFamily: FontFamily.semibold,
+    fontSize: 11.5,
+  },
+  analyticsGrid: {
+    gap: 10,
+    zIndex: 2,
+  },
+  analyticsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     gap: 12,
-    paddingHorizontal: 14,
   },
-  summaryItem: {
+  analyticsRowCompact: {
+    gap: 8,
+  },
+  analyticsStatItem: {
     flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    minWidth: 0,
+  },
+  analyticsDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  analyticsStatLabel: {
+    flex: 1,
+    fontFamily: FontFamily.medium,
+    fontSize: 12.5,
+  },
+  analyticsStatLabelCompact: {
+    fontSize: 11,
+  },
+  analyticsStatValue: {
+    fontFamily: FontFamily.extrabold,
+    fontSize: 14.5,
+  },
+  analyticsStatValueCompact: {
+    fontSize: 13,
+  },
+  segmentedBarRow: {
+    flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
+    height: 10,
+    zIndex: 2,
   },
-  summaryItemCompact: {
-    minWidth: '45%',
+  segmentedBarPiece: {
+    height: '100%',
+    borderRadius: 5,
   },
-  summaryItemFullCompact: {
-    minWidth: '100%',
+  historyRightCol: {
+    alignItems: 'flex-end',
+    gap: 8,
   },
-  summaryLabel: {
-    fontFamily: FontFamily.semibold,
-    fontSize: 11,
-    textTransform: 'uppercase',
-    letterSpacing: 0.4,
+  avatarStack: {
+    flexDirection: 'row',
+    alignItems: 'center',
   },
-  summaryValue: {
-    fontFamily: FontFamily.extrabold,
-    fontSize: 16,
-  },
-  summaryDivider: {
-    width: 1,
-    height: 28,
+  avatarStackItem: {
+    borderRadius: 12,
+    borderWidth: 2,
   },
   segmentedControl: {
     flexDirection: 'row',
@@ -1088,12 +1265,15 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     padding: Spacing.three + 4,
     gap: 14,
+    overflow: 'hidden',
+    position: 'relative',
   },
   historyHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
     gap: 10,
+    zIndex: 2,
   },
   historyTitleCol: {
     flex: 1,
@@ -1142,6 +1322,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     paddingVertical: 11,
     paddingHorizontal: 10,
+    zIndex: 2,
   },
   historyMetricsRowCompact: {
     flexWrap: 'wrap',
@@ -1178,10 +1359,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 12,
+    overflow: 'hidden',
+    position: 'relative',
   },
   itemLogLeft: {
     flex: 1,
     gap: 6,
+    zIndex: 2,
   },
   itemLogTopLine: {
     flexDirection: 'row',
@@ -1211,6 +1395,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: Radii.button,
+    zIndex: 2,
   },
   priceTagText: {
     fontFamily: FontFamily.extrabold,
@@ -1230,17 +1415,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 10,
   },
-  flushCard: {
-    borderRadius: 0,
-    borderLeftWidth: 0,
-    borderRightWidth: 0,
-  },
-  flushEmptyCard: {
-    borderRadius: 0,
-    borderLeftWidth: 0,
-    borderRightWidth: 0,
-    borderBottomWidth: 0,
-  },
   emptyTitle: {
     fontFamily: FontFamily.bold,
     fontSize: 16,
@@ -1251,8 +1425,5 @@ const styles = StyleSheet.create({
     fontSize: 14,
     textAlign: 'center',
     lineHeight: 20,
-  },
-  pressed: {
-    opacity: 0.78,
   },
 });

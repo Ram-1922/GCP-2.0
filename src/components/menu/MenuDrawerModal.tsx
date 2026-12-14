@@ -14,21 +14,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { UserAvatar } from '@/components/menu/UserAvatar';
 import { Icon3D } from '@/components/ui/Icon3D';
 import { ThemeToggleButton } from '@/components/ui/ThemeToggleButton';
-import { FontFamily, IosShadow, Spacing } from '@/constants/theme';
+import { FontFamily, IosShadow, Radii, Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
 import { useResponsive } from '@/hooks/use-responsive';
 import { useTheme, useThemeMode } from '@/hooks/use-theme';
-import { ConnectionPermissions } from '@/types/checklist';
-
-function describePermissions(perms: ConnectionPermissions): string {
-  if (perms.canDoAll) return 'Full Access';
-  const parts: string[] = [];
-  if (perms.canCreateChecklist) parts.push('Create');
-  if (perms.canAddItems) parts.push('Add Items');
-  if (perms.canPurchase) parts.push('Purchase');
-  if (perms.canViewHistory) parts.push('History');
-  return parts.length > 0 ? parts.join(' • ') : 'View Only';
-}
 
 export function MenuDrawerModal() {
   const theme = useTheme();
@@ -37,13 +26,11 @@ export function MenuDrawerModal() {
   const { isCompact, isTablet } = useResponsive();
   const {
     user,
-    accessibleWorkspaces,
+    connectedMembers,
     pendingIncomingCount,
-    activeWorkspaceOwnerId,
     isMenuOpen,
     closeMenu,
     openMenuModal,
-    switchWorkspace,
     signOut,
   } = useAuth();
 
@@ -69,7 +56,9 @@ export function MenuDrawerModal() {
   return (
     <Modal visible={isMenuOpen} transparent animationType="none" onRequestClose={closeMenu}>
       <View style={styles.root}>
-        <Animated.View entering={FadeIn.duration(200)} style={styles.backdropOverlay}>
+        <Animated.View
+          entering={FadeIn.duration(200)}
+          style={[styles.backdropOverlay, { backgroundColor: theme.modalBackdrop }]}>
           <Pressable style={StyleSheet.absoluteFill} onPress={closeMenu} />
         </Animated.View>
 
@@ -81,7 +70,7 @@ export function MenuDrawerModal() {
             {
               width: isTablet ? 360 : isCompact ? '85%' : '78%',
               maxWidth: 390,
-              backgroundColor: theme.cardSolid,
+              backgroundColor: theme.drawerBg,
               borderLeftColor: theme.border,
               paddingTop: Math.max(safeAreaInsets.top + 10, 24),
               paddingBottom: Math.max(safeAreaInsets.bottom + 14, 24),
@@ -105,7 +94,8 @@ export function MenuDrawerModal() {
             <View
               style={[
                 styles.profileCard,
-                { backgroundColor: theme.inputBg, borderColor: theme.border },
+                IosShadow,
+                { backgroundColor: theme.cardSolid, borderColor: theme.border },
               ]}>
               <UserAvatar name={user.name} photo={user.profilePhoto} size={48} />
               <View style={styles.profileInfo}>
@@ -113,13 +103,13 @@ export function MenuDrawerModal() {
                   {user.name}
                 </Text>
                 {user.shopName ? (
-                  <Text style={[styles.profileShop, { color: theme.primary }]} numberOfLines={1}>
+                  <Text style={[styles.profileShop, { color: theme.deepSlate }]} numberOfLines={1}>
                     {user.shopName}
                   </Text>
                 ) : null}
                 <View style={styles.badgeRow}>
                   <View style={[styles.codeBadge, { backgroundColor: theme.primaryBg }]}>
-                    <Text style={[styles.codeText, { color: theme.primary }]} selectable>
+                    <Text style={[styles.codeText, { color: theme.deepSlate }]} selectable>
                       ID: {user.userCode}
                     </Text>
                   </View>
@@ -145,94 +135,12 @@ export function MenuDrawerModal() {
               </View>
             </View>
 
-            {/* Workspace Tab Switching (Own vs Connectors) */}
-            <View style={styles.sectionBlock}>
-              <Text style={[styles.sectionLabel, { color: theme.textSecondary }]}>
-                Workspace (Own / Connectors)
-              </Text>
-              <View
-                style={[
-                  styles.workspaceTabsBox,
-                  { backgroundColor: theme.inputBg, borderColor: theme.border },
-                ]}>
-                <Pressable
-                  onPress={() => switchWorkspace(null)}
-                  style={({ pressed }) => [
-                    styles.workspaceTab,
-                    !activeWorkspaceOwnerId && {
-                      backgroundColor: theme.card,
-                      borderColor: theme.primary,
-                      borderWidth: 1,
-                    },
-                    pressed && styles.pressed,
-                  ]}>
-                  <Text
-                    style={[
-                      styles.workspaceTabTitle,
-                      {
-                        color: !activeWorkspaceOwnerId ? theme.primary : theme.text,
-                      },
-                    ]}>
-                    Own Checklists
-                  </Text>
-                  <Text style={[styles.workspaceTabSub, { color: theme.textSecondary }]}>
-                    Full access to your store lists
-                  </Text>
-                </Pressable>
-
-                {accessibleWorkspaces.map((conn) => {
-                  const owner = conn.recipient;
-                  const isSelected = activeWorkspaceOwnerId === owner.id;
-                  return (
-                    <Pressable
-                      key={conn.id}
-                      onPress={() => switchWorkspace(owner.id)}
-                      style={({ pressed }) => [
-                        styles.workspaceTab,
-                        isSelected && {
-                          backgroundColor: theme.card,
-                          borderColor: theme.primary,
-                          borderWidth: 1,
-                        },
-                        pressed && styles.pressed,
-                      ]}>
-                      <View style={styles.workspaceTabHeader}>
-                        <UserAvatar name={owner.name} photo={owner.profilePhoto} size={26} />
-                        <View style={styles.workspaceTabTextCol}>
-                          <Text
-                            style={[
-                              styles.workspaceTabTitle,
-                              { color: isSelected ? theme.primary : theme.text },
-                            ]}
-                            numberOfLines={1}>
-                            {owner.name}
-                            {owner.shopName ? ` • ${owner.shopName}` : ''}
-                          </Text>
-                          <Text
-                            style={[styles.workspaceTabSub, { color: theme.textSecondary }]}
-                            numberOfLines={1}>
-                            {owner.userCode} • {describePermissions(conn.permissions)}
-                          </Text>
-                        </View>
-                      </View>
-                    </Pressable>
-                  );
-                })}
-
-                {accessibleWorkspaces.length === 0 ? (
-                  <Text style={[styles.noConnectorsText, { color: theme.textSecondary }]}>
-                    No connected workspaces yet.
-                  </Text>
-                ) : null}
-              </View>
-            </View>
-
-            {/* Edit Profile (now holds Name, Shop Name, Photo, Email, Phone) */}
+            {/* Edit Profile */}
             <Pressable
               onPress={() => openMenuModal('edit-profile')}
               style={({ pressed }) => [
                 styles.menuRow,
-                { backgroundColor: theme.inputBg, borderColor: theme.border },
+                { backgroundColor: theme.cardSolid, borderColor: theme.border },
                 pressed && styles.pressed,
               ]}>
               <Icon3D name="user" size="md" tone="plum" />
@@ -245,12 +153,12 @@ export function MenuDrawerModal() {
               <Text style={[styles.chevron, { color: theme.textSecondary }]}>›</Text>
             </Pressable>
 
-            {/* Email Verification (Separate option next to Edit Profile) */}
+            {/* Email Verification */}
             <Pressable
               onPress={() => openMenuModal('email-verification')}
               style={({ pressed }) => [
                 styles.menuRow,
-                { backgroundColor: theme.inputBg, borderColor: theme.border },
+                { backgroundColor: theme.cardSolid, borderColor: theme.border },
                 pressed && styles.pressed,
               ]}>
               <Icon3D name="email" size="md" tone="slate" />
@@ -282,26 +190,33 @@ export function MenuDrawerModal() {
               <Text style={[styles.chevron, { color: theme.textSecondary }]}>›</Text>
             </Pressable>
 
-            {/* Connections & Permissions */}
+            {/* Connections (ID-only contacts list) */}
             <Pressable
               onPress={() => openMenuModal('connections')}
               style={({ pressed }) => [
                 styles.menuRow,
-                { backgroundColor: theme.inputBg, borderColor: theme.border },
+                { backgroundColor: theme.cardSolid, borderColor: theme.border },
                 pressed && styles.pressed,
               ]}>
               <Icon3D name="connections" size="md" tone="terracotta" />
               <View style={styles.menuRowTextCol}>
                 <View style={styles.titleWithBadge}>
                   <Text style={[styles.menuRowTitle, { color: theme.text }]}>Connections</Text>
+                  {connectedMembers.length > 0 ? (
+                    <View style={[styles.statusMiniPill, { backgroundColor: theme.primaryBg }]}>
+                      <Text style={[styles.statusMiniText, { color: theme.deepSlate }]}>
+                        {connectedMembers.length}
+                      </Text>
+                    </View>
+                  ) : null}
                   {pendingIncomingCount > 0 ? (
-                    <View style={[styles.pendingPill, { backgroundColor: theme.danger }]}>
+                    <View style={[styles.pendingPill, { backgroundColor: theme.dangerBtnBg }]}>
                       <Text style={styles.pendingPillText}>{pendingIncomingCount} new</Text>
                     </View>
                   ) : null}
                 </View>
                 <Text style={[styles.menuRowSub, { color: theme.textSecondary }]}>
-                  Invite users & update permissions
+                  Add by User ID & manage connected members
                 </Text>
               </View>
               <Text style={[styles.chevron, { color: theme.textSecondary }]}>›</Text>
@@ -312,7 +227,7 @@ export function MenuDrawerModal() {
               onPress={() => setPreference(isDark ? 'light' : 'dark')}
               style={({ pressed }) => [
                 styles.menuRow,
-                { backgroundColor: theme.inputBg, borderColor: theme.border },
+                { backgroundColor: theme.cardSolid, borderColor: theme.border },
                 pressed && styles.pressed,
               ]}
               accessibilityRole="button"
@@ -320,7 +235,7 @@ export function MenuDrawerModal() {
               <ThemeToggleButton variant="surface" />
               <View style={styles.menuRowTextCol}>
                 <Text style={[styles.menuRowTitle, { color: theme.text }]}>
-                  Theme: {isDark ? 'Dark (Black & White)' : 'Light (White & Black)'}
+                  Theme: {isDark ? 'Dark (Deep Slate)' : 'Light (Sky Blue × Mist)'}
                 </Text>
                 <Text style={[styles.menuRowSub, { color: theme.textSecondary }]}>
                   Tap to switch to {isDark ? 'Light' : 'Dark'} mode
@@ -334,7 +249,7 @@ export function MenuDrawerModal() {
               onPress={() => openMenuModal('settings')}
               style={({ pressed }) => [
                 styles.menuRow,
-                { backgroundColor: theme.inputBg, borderColor: theme.border },
+                { backgroundColor: theme.cardSolid, borderColor: theme.border },
                 pressed && styles.pressed,
               ]}>
               <Icon3D name="settings" size="md" tone="stone" />
@@ -352,12 +267,12 @@ export function MenuDrawerModal() {
               onPress={handleSignOut}
               style={({ pressed }) => [
                 styles.signOutRow,
-                { backgroundColor: theme.dangerBg, borderColor: theme.danger },
+                { backgroundColor: theme.dangerBg, borderColor: theme.dangerSoft },
                 pressed && styles.pressed,
               ]}>
               <Icon3D name="signout" size="md" tone="crimson" />
               <View style={styles.menuRowTextCol}>
-                <Text style={[styles.signOutTitle, { color: theme.danger }]}>Sign Out</Text>
+                <Text style={[styles.signOutTitle, { color: theme.dangerText }]}>Sign Out</Text>
                 <Text style={[styles.menuRowSub, { color: theme.textSecondary }]}>
                   Log out of {user.userCode}
                 </Text>
@@ -378,7 +293,6 @@ const styles = StyleSheet.create({
   },
   backdropOverlay: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(15, 23, 42, 0.42)',
   },
   sidebar: {
     width: '75%',
@@ -408,9 +322,9 @@ const styles = StyleSheet.create({
     paddingBottom: 14,
   },
   profileCard: {
-    borderRadius: 12,
+    borderRadius: Radii.card,
     borderWidth: 1,
-    padding: 12,
+    padding: 13,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
@@ -436,7 +350,7 @@ const styles = StyleSheet.create({
   codeBadge: {
     paddingHorizontal: 7,
     paddingVertical: 2,
-    borderRadius: 6,
+    borderRadius: Radii.badge,
   },
   codeText: {
     fontFamily: FontFamily.bold,
@@ -446,62 +360,18 @@ const styles = StyleSheet.create({
     fontFamily: FontFamily.regular,
     fontSize: 11,
   },
-  sectionBlock: {
-    gap: 6,
-  },
-  sectionLabel: {
-    fontFamily: FontFamily.bold,
-    fontSize: 10,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-  workspaceTabsBox: {
-    borderRadius: 12,
-    borderWidth: 1,
-    padding: 7,
-    gap: 6,
-  },
-  workspaceTab: {
-    borderRadius: 9,
-    paddingHorizontal: 10,
-    paddingVertical: 9,
-    gap: 2,
-  },
-  workspaceTabHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  workspaceTabTextCol: {
-    flex: 1,
-    gap: 1,
-  },
-  workspaceTabTitle: {
-    fontFamily: FontFamily.bold,
-    fontSize: 13,
-  },
-  workspaceTabSub: {
-    fontFamily: FontFamily.regular,
-    fontSize: 11,
-  },
-  noConnectorsText: {
-    fontFamily: FontFamily.regular,
-    fontSize: 11,
-    paddingHorizontal: 6,
-    paddingVertical: 3,
-  },
   menuRow: {
-    borderRadius: 11,
+    borderRadius: Radii.inner,
     borderWidth: 1,
-    padding: 10,
+    padding: 11,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
   },
   signOutRow: {
-    borderRadius: 11,
+    borderRadius: Radii.inner,
     borderWidth: 1,
-    padding: 10,
+    padding: 11,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,

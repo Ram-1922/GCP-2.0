@@ -126,13 +126,13 @@ export function OtpCodeInput({
           : isFocused
             ? theme.primary
             : isFilled
-              ? theme.text
-              : theme.border;
+              ? theme.primary
+              : theme.inputBorder;
 
         const backgroundColor = isFocused
           ? theme.cardSolid
           : isFilled
-            ? theme.primaryBg
+            ? theme.cardSolid
             : theme.inputBg;
 
         return (

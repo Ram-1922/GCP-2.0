@@ -1,18 +1,22 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import {
+  apiAddChecklistMember,
   apiAddItem,
   apiAddPayment,
   apiCreateChecklist,
   apiDeleteChecklist,
   apiDeleteItem,
+  apiRemoveChecklistMember,
   apiUpdateChecklist,
+  apiUpdateChecklistMember,
   apiUpdateItem,
-  configureConnection,
   deleteConnection,
   isNetworkFailureError,
+  respondToConnectionInvite,
   updateUserProfile,
 } from '@/services/api';
+import { ConnectionStatus } from '@/types/checklist';
 
 const OFFLINE_QUEUE_PREFIX = '@purchase_app/offline_queue_v1_';
 
@@ -22,7 +26,6 @@ export type OfflineQueueOp =
       createdAt: number;
       type: 'checklist:create';
       checklistId: string;
-      workspaceOwnerId?: string | null;
       payload: Parameters<typeof apiCreateChecklist>[0];
     }
   | {
@@ -30,7 +33,6 @@ export type OfflineQueueOp =
       createdAt: number;
       type: 'checklist:update';
       checklistId: string;
-      workspaceOwnerId?: string | null;
       payload: Parameters<typeof apiUpdateChecklist>[1];
     }
   | {
@@ -38,7 +40,6 @@ export type OfflineQueueOp =
       createdAt: number;
       type: 'checklist:delete';
       checklistId: string;
-      workspaceOwnerId?: string | null;
     }
   | {
       opId: string;
@@ -46,7 +47,6 @@ export type OfflineQueueOp =
       type: 'payment:add';
       checklistId: string;
       paymentId: string;
-      workspaceOwnerId?: string | null;
       payload: Parameters<typeof apiAddPayment>[1];
     }
   | {
@@ -55,7 +55,6 @@ export type OfflineQueueOp =
       type: 'item:add';
       checklistId: string;
       itemId: string;
-      workspaceOwnerId?: string | null;
       payload: Parameters<typeof apiAddItem>[1];
     }
   | {
@@ -64,7 +63,6 @@ export type OfflineQueueOp =
       type: 'item:update';
       checklistId: string;
       itemId: string;
-      workspaceOwnerId?: string | null;
       payload: Parameters<typeof apiUpdateItem>[2];
     }
   | {
@@ -73,7 +71,30 @@ export type OfflineQueueOp =
       type: 'item:delete';
       checklistId: string;
       itemId: string;
-      workspaceOwnerId?: string | null;
+      ownerId?: string | null;
+    }
+  | {
+      opId: string;
+      createdAt: number;
+      type: 'checklist:member:add';
+      checklistId: string;
+      memberUserId: string;
+      payload: Parameters<typeof apiAddChecklistMember>[1];
+    }
+  | {
+      opId: string;
+      createdAt: number;
+      type: 'checklist:member:update';
+      checklistId: string;
+      memberUserId: string;
+      payload: Parameters<typeof apiUpdateChecklistMember>[2];
+    }
+  | {
+      opId: string;
+      createdAt: number;
+      type: 'checklist:member:remove';
+      checklistId: string;
+      memberUserId: string;
     }
   | {
       opId: string;
@@ -84,9 +105,9 @@ export type OfflineQueueOp =
   | {
       opId: string;
       createdAt: number;
-      type: 'connection:configure';
+      type: 'connection:respond';
       connectionId: string;
-      payload: Parameters<typeof configureConnection>[1];
+      status: ConnectionStatus;
     }
   | {
       opId: string;
@@ -103,8 +124,11 @@ export type OfflineQueueOpInput =
   | Omit<Extract<OfflineQueueOp, { type: 'item:add' }>, 'opId' | 'createdAt'>
   | Omit<Extract<OfflineQueueOp, { type: 'item:update' }>, 'opId' | 'createdAt'>
   | Omit<Extract<OfflineQueueOp, { type: 'item:delete' }>, 'opId' | 'createdAt'>
+  | Omit<Extract<OfflineQueueOp, { type: 'checklist:member:add' }>, 'opId' | 'createdAt'>
+  | Omit<Extract<OfflineQueueOp, { type: 'checklist:member:update' }>, 'opId' | 'createdAt'>
+  | Omit<Extract<OfflineQueueOp, { type: 'checklist:member:remove' }>, 'opId' | 'createdAt'>
   | Omit<Extract<OfflineQueueOp, { type: 'profile:update' }>, 'opId' | 'createdAt'>
-  | Omit<Extract<OfflineQueueOp, { type: 'connection:configure' }>, 'opId' | 'createdAt'>
+  | Omit<Extract<OfflineQueueOp, { type: 'connection:respond' }>, 'opId' | 'createdAt'>
   | Omit<Extract<OfflineQueueOp, { type: 'connection:delete' }>, 'opId' | 'createdAt'>;
 
 type QueueListener = (ops: OfflineQueueOp[]) => void;
@@ -121,10 +145,6 @@ function queueKey(userId: string): string {
 
 function generateOpId(): string {
   return `op-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
-}
-
-function sameWorkspace(a?: string | null, b?: string | null): boolean {
-  return (a ?? null) === (b ?? null);
 }
 
 function withQueueLock<T>(userId: string, fn: () => Promise<T>): Promise<T> {
@@ -245,17 +265,12 @@ export async function enqueueOfflineOp(
         (op) =>
           op.opId !== inFlightId &&
           op.type === 'checklist:create' &&
-          op.checklistId === nextOp.checklistId &&
-          sameWorkspace(op.workspaceOwnerId, nextOp.workspaceOwnerId)
+          op.checklistId === nextOp.checklistId
       );
 
       const filtered = current.filter((op) => {
         if (op.opId === inFlightId) return true;
-        if (
-          'checklistId' in op &&
-          op.checklistId === nextOp.checklistId &&
-          sameWorkspace(op.workspaceOwnerId, nextOp.workspaceOwnerId)
-        ) {
+        if ('checklistId' in op && op.checklistId === nextOp.checklistId) {
           return false;
         }
         return true;
@@ -274,8 +289,7 @@ export async function enqueueOfflineOp(
           op.opId !== inFlightId &&
           op.type === 'item:add' &&
           op.checklistId === nextOp.checklistId &&
-          op.itemId === nextOp.itemId &&
-          sameWorkspace(op.workspaceOwnerId, nextOp.workspaceOwnerId)
+          op.itemId === nextOp.itemId
       );
 
       const filtered = current.filter((op) => {
@@ -283,8 +297,7 @@ export async function enqueueOfflineOp(
         if (
           (op.type === 'item:add' || op.type === 'item:update') &&
           op.checklistId === nextOp.checklistId &&
-          op.itemId === nextOp.itemId &&
-          sameWorkspace(op.workspaceOwnerId, nextOp.workspaceOwnerId)
+          op.itemId === nextOp.itemId
         ) {
           return false;
         }
@@ -304,8 +317,7 @@ export async function enqueueOfflineOp(
           op.opId !== inFlightId &&
           op.type === 'item:update' &&
           op.checklistId === nextOp.checklistId &&
-          op.itemId === nextOp.itemId &&
-          sameWorkspace(op.workspaceOwnerId, nextOp.workspaceOwnerId)
+          op.itemId === nextOp.itemId
       );
       if (idx !== -1) {
         const existing = current[idx] as Extract<OfflineQueueOp, { type: 'item:update' }>;
@@ -327,8 +339,7 @@ export async function enqueueOfflineOp(
         (op) =>
           op.opId !== inFlightId &&
           op.type === 'checklist:update' &&
-          op.checklistId === nextOp.checklistId &&
-          sameWorkspace(op.workspaceOwnerId, nextOp.workspaceOwnerId)
+          op.checklistId === nextOp.checklistId
       );
       if (idx !== -1) {
         const existing = current[idx] as Extract<OfflineQueueOp, { type: 'checklist:update' }>;
@@ -340,6 +351,47 @@ export async function enqueueOfflineOp(
             ...nextOp.payload,
           },
         };
+        await writeQueueUnsafe(userId, current);
+        return current;
+      }
+    }
+
+    if (nextOp.type === 'checklist:member:remove') {
+      const hasPendingMemberAdd = current.some(
+        (op) =>
+          op.opId !== inFlightId &&
+          op.type === 'checklist:member:add' &&
+          op.checklistId === nextOp.checklistId &&
+          op.memberUserId === nextOp.memberUserId
+      );
+      const filtered = current.filter((op) => {
+        if (op.opId === inFlightId) return true;
+        if (
+          (op.type === 'checklist:member:add' || op.type === 'checklist:member:update') &&
+          op.checklistId === nextOp.checklistId &&
+          op.memberUserId === nextOp.memberUserId
+        ) {
+          return false;
+        }
+        return true;
+      });
+      if (!hasPendingMemberAdd) {
+        filtered.push(nextOp);
+      }
+      await writeQueueUnsafe(userId, filtered);
+      return filtered;
+    }
+
+    if (nextOp.type === 'checklist:member:update') {
+      const idx = current.findIndex(
+        (op) =>
+          op.opId !== inFlightId &&
+          op.type === 'checklist:member:update' &&
+          op.checklistId === nextOp.checklistId &&
+          op.memberUserId === nextOp.memberUserId
+      );
+      if (idx !== -1) {
+        current[idx] = nextOp;
         await writeQueueUnsafe(userId, current);
         return current;
       }
@@ -364,11 +416,11 @@ export async function enqueueOfflineOp(
       }
     }
 
-    if (nextOp.type === 'connection:configure') {
+    if (nextOp.type === 'connection:respond') {
       const idx = current.findIndex(
         (op) =>
           op.opId !== inFlightId &&
-          op.type === 'connection:configure' &&
+          op.type === 'connection:respond' &&
           op.connectionId === nextOp.connectionId
       );
       if (idx !== -1) {
@@ -393,7 +445,7 @@ async function executeOfflineOp(op: OfflineQueueOp): Promise<void> {
       await apiUpdateChecklist(op.checklistId, op.payload);
       return;
     case 'checklist:delete':
-      await apiDeleteChecklist(op.checklistId, op.workspaceOwnerId);
+      await apiDeleteChecklist(op.checklistId);
       return;
     case 'payment:add':
       await apiAddPayment(op.checklistId, op.payload);
@@ -405,13 +457,22 @@ async function executeOfflineOp(op: OfflineQueueOp): Promise<void> {
       await apiUpdateItem(op.checklistId, op.itemId, op.payload);
       return;
     case 'item:delete':
-      await apiDeleteItem(op.checklistId, op.itemId, op.workspaceOwnerId);
+      await apiDeleteItem(op.checklistId, op.itemId, op.ownerId);
+      return;
+    case 'checklist:member:add':
+      await apiAddChecklistMember(op.checklistId, op.payload);
+      return;
+    case 'checklist:member:update':
+      await apiUpdateChecklistMember(op.checklistId, op.memberUserId, op.payload);
+      return;
+    case 'checklist:member:remove':
+      await apiRemoveChecklistMember(op.checklistId, op.memberUserId);
       return;
     case 'profile:update':
       await updateUserProfile(op.payload);
       return;
-    case 'connection:configure':
-      await configureConnection(op.connectionId, op.payload);
+    case 'connection:respond':
+      await respondToConnectionInvite(op.connectionId, op.status);
       return;
     case 'connection:delete':
       await deleteConnection(op.connectionId);

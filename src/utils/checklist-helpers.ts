@@ -2,11 +2,113 @@ import {
   CategoryFilter,
   Checklist,
   ChecklistItem,
+  ChecklistMemberPermissions,
   PRODUCT_CATEGORIES,
   PaymentMethod,
   SortOption,
   StatusFilter,
 } from '@/types/checklist';
+
+export const DEFAULT_MEMBER_PERMISSIONS: ChecklistMemberPermissions = {
+  canDoAll: false,
+  canAddItems: true,
+  canPurchase: true,
+  canAddPayment: false,
+  canFinish: false,
+  canViewHistory: true,
+};
+
+export interface ResolvedChecklistPermissions extends ChecklistMemberPermissions {
+  isCreator: boolean;
+  canManageGroup: boolean;
+  canDeleteChecklist: boolean;
+}
+
+export function normalizeChecklistMemberPermissions(
+  raw?: Partial<ChecklistMemberPermissions> | null
+): ChecklistMemberPermissions {
+  const p = raw && typeof raw === 'object' ? raw : {};
+  const canDoAll = Boolean(p.canDoAll);
+  return {
+    canDoAll,
+    canAddItems: canDoAll ? true : p.canAddItems !== false,
+    canPurchase: canDoAll ? true : p.canPurchase !== false,
+    canAddPayment: canDoAll ? true : Boolean(p.canAddPayment),
+    canFinish: canDoAll ? true : Boolean(p.canFinish),
+    canViewHistory: canDoAll ? true : p.canViewHistory !== false,
+  };
+}
+
+export function getChecklistPermissions(
+  checklist: Checklist | null | undefined,
+  userId: string | null | undefined
+): ResolvedChecklistPermissions {
+  if (!checklist) {
+    return {
+      isCreator: false,
+      canDoAll: false,
+      canAddItems: false,
+      canPurchase: false,
+      canAddPayment: false,
+      canFinish: false,
+      canViewHistory: false,
+      canManageGroup: false,
+      canDeleteChecklist: false,
+    };
+  }
+
+  const isCreator =
+    !checklist.ownerId || !userId || String(checklist.ownerId) === String(userId);
+
+  if (isCreator) {
+    return {
+      isCreator: true,
+      canDoAll: true,
+      canAddItems: true,
+      canPurchase: true,
+      canAddPayment: true,
+      canFinish: true,
+      canViewHistory: true,
+      canManageGroup: true,
+      canDeleteChecklist: true,
+    };
+  }
+
+  const members = Array.isArray(checklist.members) ? checklist.members : [];
+  const member = members.find((m) => String(m.userId) === String(userId));
+  if (!member) {
+    return {
+      isCreator: false,
+      canDoAll: false,
+      canAddItems: false,
+      canPurchase: false,
+      canAddPayment: false,
+      canFinish: false,
+      canViewHistory: false,
+      canManageGroup: false,
+      canDeleteChecklist: false,
+    };
+  }
+
+  const normalized = normalizeChecklistMemberPermissions(member.permissions);
+  return {
+    isCreator: false,
+    ...normalized,
+    canManageGroup: false,
+    canDeleteChecklist: false,
+  };
+}
+
+export function summarizeMemberPermissions(perms: ChecklistMemberPermissions): string {
+  if (perms.canDoAll) return 'Full Access';
+  const labels: string[] = [];
+  if (perms.canAddItems) labels.push('Add Items');
+  if (perms.canPurchase) labels.push('Purchase');
+  if (perms.canAddPayment) labels.push('Payments');
+  if (perms.canFinish) labels.push('Finish');
+  if (perms.canViewHistory) labels.push('History');
+  return labels.length > 0 ? labels.join(' • ') : 'View Only';
+}
 
 export function roundNumber(value: number): number {
   return Math.round(value * 1000) / 1000;

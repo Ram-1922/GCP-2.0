@@ -4,9 +4,9 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { BlueGradientButton } from '@/components/ui/BlueGradientButton';
 import { GlassCard } from '@/components/ui/GlassCard';
 import { Icon3D } from '@/components/ui/Icon3D';
-import { FontFamily, Radii, Spacing } from '@/constants/theme';
+import { FontFamily, Radii, Spacing, getCategoryChipColors } from '@/constants/theme';
 import { useResponsive } from '@/hooks/use-responsive';
-import { useTheme } from '@/hooks/use-theme';
+import { useTheme, useThemeMode } from '@/hooks/use-theme';
 import { PRODUCT_CATEGORIES } from '@/types/checklist';
 
 interface ChecklistFormProps {
@@ -21,7 +21,8 @@ interface ChecklistFormProps {
 
 export function ChecklistForm({ onAdd }: ChecklistFormProps) {
   const theme = useTheme();
-  const { isCompact, isTablet, cardPadding, horizontalPadding } = useResponsive();
+  const { isDark } = useThemeMode();
+  const { isCompact, cardPadding } = useResponsive();
   const [name, setName] = useState('');
   const [quantityText, setQuantityText] = useState('');
   const [weightText, setWeightText] = useState('');
@@ -61,12 +62,11 @@ export function ChecklistForm({ onAdd }: ChecklistFormProps) {
 
   return (
     <GlassCard
-      fullBleed={!isTablet}
       style={[
         styles.container,
         {
           paddingVertical: cardPadding,
-          paddingHorizontal: isTablet ? cardPadding : horizontalPadding,
+          paddingHorizontal: cardPadding,
         },
       ]}>
       <View style={styles.headerRow}>
@@ -83,7 +83,7 @@ export function ChecklistForm({ onAdd }: ChecklistFormProps) {
             if (error) setError(null);
           }}
           placeholder="e.g., Basmati Rice, Fresh Tomatoes, Milk"
-          placeholderTextColor={theme.textSecondary}
+          placeholderTextColor={theme.placeholder}
           returnKeyType="next"
           onSubmitEditing={() => quantityInputRef.current?.focus()}
           style={[
@@ -91,7 +91,7 @@ export function ChecklistForm({ onAdd }: ChecklistFormProps) {
             {
               backgroundColor: theme.inputBg,
               color: theme.text,
-              borderColor: theme.border,
+              borderColor: theme.inputBorder,
             },
           ]}
           accessibilityLabel="Product name"
@@ -103,6 +103,7 @@ export function ChecklistForm({ onAdd }: ChecklistFormProps) {
         <View style={styles.categoryRow}>
           {PRODUCT_CATEGORIES.map((cat) => {
             const isSelected = category === cat;
+            const catColors = getCategoryChipColors(cat, isDark);
             return (
               <Pressable
                 key={cat}
@@ -110,8 +111,8 @@ export function ChecklistForm({ onAdd }: ChecklistFormProps) {
                 style={({ pressed }) => [
                   styles.categoryChip,
                   {
-                    backgroundColor: isSelected ? theme.secondaryBg : theme.backgroundElement,
-                    borderColor: isSelected ? theme.secondary : 'transparent',
+                    backgroundColor: isSelected ? theme.primary : catColors.bg,
+                    borderColor: isSelected ? theme.deepSlate : catColors.border,
                   },
                   pressed && styles.pressed,
                 ]}
@@ -121,7 +122,7 @@ export function ChecklistForm({ onAdd }: ChecklistFormProps) {
                 <Text
                   style={[
                     styles.categoryChipText,
-                    { color: isSelected ? theme.secondary : theme.textSecondary },
+                    { color: isSelected ? theme.primaryText : catColors.text },
                   ]}>
                   {cat}
                 </Text>
@@ -143,7 +144,7 @@ export function ChecklistForm({ onAdd }: ChecklistFormProps) {
                 if (error) setError(null);
               }}
               placeholder="1"
-              placeholderTextColor={theme.textSecondary}
+              placeholderTextColor={theme.placeholder}
               keyboardType="decimal-pad"
               returnKeyType="next"
               onSubmitEditing={() => weightInputRef.current?.focus()}
@@ -152,7 +153,7 @@ export function ChecklistForm({ onAdd }: ChecklistFormProps) {
                 {
                   backgroundColor: theme.inputBg,
                   color: theme.text,
-                  borderColor: theme.border,
+                  borderColor: theme.inputBorder,
                 },
               ]}
               accessibilityLabel="Quantity"
@@ -169,7 +170,7 @@ export function ChecklistForm({ onAdd }: ChecklistFormProps) {
                 if (error) setError(null);
               }}
               placeholder="e.g. 500 g, 2 kg"
-              placeholderTextColor={theme.textSecondary}
+              placeholderTextColor={theme.placeholder}
               keyboardType="default"
               autoCapitalize="none"
               returnKeyType="done"
@@ -179,7 +180,7 @@ export function ChecklistForm({ onAdd }: ChecklistFormProps) {
                 {
                   backgroundColor: theme.inputBg,
                   color: theme.text,
-                  borderColor: theme.border,
+                  borderColor: theme.inputBorder,
                 },
               ]}
               accessibilityLabel="Weight with unit, optional"
@@ -200,7 +201,7 @@ export function ChecklistForm({ onAdd }: ChecklistFormProps) {
       </View>
 
       {error ? (
-        <Text style={[styles.errorText, { color: theme.danger }]} accessibilityLiveRegion="polite">
+        <Text style={[styles.errorText, { color: theme.dangerText }]} accessibilityLiveRegion="polite">
           {error}
         </Text>
       ) : null}

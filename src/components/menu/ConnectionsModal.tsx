@@ -1,8 +1,7 @@
-import { useEffect, useState } from 'react';
+import { ComponentRef, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
-  Modal,
+  Alert,
   Platform,
   Pressable,
   ScrollView,
@@ -12,35 +11,38 @@ import {
   View,
 } from 'react-native';
 
-import { ConnectionPermissionCard } from '@/components/menu/ConnectionPermissionCard';
 import { UserAvatar } from '@/components/menu/UserAvatar';
+import { BlueGradientButton } from '@/components/ui/BlueGradientButton';
 import { Icon3D } from '@/components/ui/Icon3D';
-import { FontFamily, IosShadow, Spacing } from '@/constants/theme';
+import { KeyboardModalShell } from '@/components/ui/KeyboardModalShell';
+import { FontFamily, Radii } from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
-import { useChecklistContext } from '@/context/ChecklistContext';
-import { useKeyboardInset } from '@/hooks/use-keyboard-inset';
-import { useTheme } from '@/hooks/use-theme';
+import { useTheme, useThemeMode } from '@/hooks/use-theme';
 import { sendConnectionInvite } from '@/services/api';
+import { ConnectedMemberRecord } from '@/types/checklist';
 
 export function ConnectionsModal() {
   const theme = useTheme();
-  const keyboardHeight = useKeyboardInset();
+  const { isDark } = useThemeMode();
   const {
     user,
     activeMenuModal,
+    highlightedConnectionId,
     closeMenuModal,
     incomingConnections,
     outgoingConnections,
+    connectedMembers,
+    respondToConnection,
+    removeConnection,
     refreshConnections,
-    switchWorkspace,
   } = useAuth();
-  const { ownChecklists } = useChecklistContext();
 
   const visible = activeMenuModal === 'connections' && Boolean(user);
+  const scrollViewRef = useRef<ComponentRef<typeof ScrollView>>(null);
 
   const [connectorCode, setConnectorCode] = useState('');
-  const [connectorEmail, setConnectorEmail] = useState('');
   const [sending, setSending] = useState(false);
+  const [approvingId, setApprovingId] = useState<string | null>(null);
   const [inviteError, setInviteError] = useState<string | null>(null);
   const [inviteSuccess, setInviteSuccess] = useState<string | null>(null);
 
@@ -49,300 +51,422 @@ export function ConnectionsModal() {
       refreshConnections();
       setInviteError(null);
       setInviteSuccess(null);
+      if (highlightedConnectionId) {
+        scrollViewRef.current?.scrollTo({ y: 0, animated: true });
+      }
     }
-  }, [visible, refreshConnections]);
+  }, [visible, highlightedConnectionId, refreshConnections]);
+
+  const pendingIncoming = useMemo(() => {
+    const list = incomingConnections.filter((c) => c.status === 'pending');
+    if (!highlightedConnectionId) return list;
+    return [...list].sort((a, b) => {
+      if (a.id === highlightedConnectionId) return -1;
+      if (b.id === highlightedConnectionId) return 1;
+      return 0;
+    });
+  }, [incomingConnections, highlightedConnectionId]);
+
+  const pendingOutgoing = useMemo(
+    () => outgoingConnections.filter((c) => c.status !== 'approved'),
+    [outgoingConnections]
+  );
 
   if (!user) return null;
 
   const handleSendInvite = async () => {
     setInviteError(null);
     setInviteSuccess(null);
-    if (!connectorCode.trim() || !connectorEmail.trim()) {
-      setInviteError('Please enter both the connector User ID and Email.');
+    if (!connectorCode.trim()) {
+      setInviteError('Please enter a User ID (e.g., SK-ABC123).');
       return;
     }
 
     setSending(true);
     try {
-      await sendConnectionInvite({
-        connectorCode: connectorCode.trim(),
-        connectorEmail: connectorEmail.trim(),
+      const res = await sendConnectionInvite({
+        connectorCode: connectorCode.trim().toUpperCase(),
       });
       setConnectorCode('');
-      setConnectorEmail('');
-      setInviteSuccess('Connection invite sent! Waiting for the user to approve.');
+      setInviteSuccess(
+        res.autoApproved
+          ? 'Connected! You can now add them inside any checklist Group.'
+          : 'Connection request sent! They can approve it from their notifications or Connections.'
+      );
       await refreshConnections();
     } catch (err) {
-      setInviteError(err instanceof Error ? err.message : 'Failed to send invite.');
+      setInviteError(err instanceof Error ? err.message : 'Failed to add connection.');
     } finally {
       setSending(false);
     }
   };
 
+  const handleApproveRequest = async (connectionId: string, name: string) => {
+    setInviteError(null);
+    setInviteSuccess(null);
+    setApprovingId(connectionId);
+    try {
+      await respondToConnection(connectionId, 'approved');
+      setInviteSuccess(`Approved ${name}! You can now add them inside any checklist Group.`);
+    } catch (err) {
+      setInviteError(err instanceof Error ? err.message : 'Failed to approve request.');
+    } finally {
+      setApprovingId(null);
+    }
+  };
+
+  const handleRemoveConnectedMember = (member: ConnectedMemberRecord) => {
+    if (Platform.OS === 'web') {
+      removeConnection(member.connectionId).catch(() => {});
+      return;
+    }
+    Alert.alert(
+      'Remove Connection',
+      `Remove ${member.user.name} (${member.user.userCode}) from your Connections?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Remove',
+          style: 'destructive',
+          onPress: () => {
+            removeConnection(member.connectionId).catch(() => {});
+          },
+        },
+      ]
+    );
+  };
+
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={closeMenuModal}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={[
-          styles.backdrop,
-          Platform.OS === 'android' && keyboardHeight > 0
-            ? { paddingBottom: keyboardHeight + Spacing.two }
-            : null,
-        ]}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={closeMenuModal} />
+    <KeyboardModalShell
+      visible={visible}
+      onClose={closeMenuModal}
+      maxWidth={500}
+      maxHeightRatio={0.9}>
+      <View style={styles.header}>
+        <View style={styles.titleRow}>
+          <Icon3D name="connections" size="sm" tone="terracotta" />
+          <Text style={[styles.title, { color: theme.text }]}>Connections</Text>
+        </View>
+        <Pressable
+          onPress={closeMenuModal}
+          style={({ pressed }) => [pressed && styles.pressed]}
+          accessibilityRole="button"
+          accessibilityLabel="Close connections">
+          <Icon3D name="close" size="sm" tone="stone" />
+        </Pressable>
+      </View>
+
+      <ScrollView
+        ref={scrollViewRef}
+        style={styles.scrollArea}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={styles.scrollBody}>
+        {/* Shareable Identity Box */}
         <View
           style={[
-            styles.card,
-            IosShadow,
-            { backgroundColor: theme.cardSolid, borderColor: theme.border },
+            styles.myInfoCard,
+            { backgroundColor: theme.primaryBg, borderColor: theme.secondaryBorder },
           ]}>
-          <View style={styles.header}>
-            <View style={styles.titleRow}>
-              <Icon3D name="connections" size="sm" tone="terracotta" />
-              <Text style={[styles.title, { color: theme.text }]}>Connections & Permissions</Text>
-            </View>
-            <Pressable
-              onPress={closeMenuModal}
-              style={({ pressed }) => [pressed && styles.pressed]}
-              accessibilityRole="button"
-              accessibilityLabel="Close connections">
-              <Icon3D name="close" size="sm" tone="stone" />
-            </Pressable>
+          <Text style={[styles.myInfoEyebrow, { color: theme.deepSlate }]}>
+            YOUR USER ID (SHARE TO CONNECT)
+          </Text>
+          <Text style={[styles.myInfoMain, { color: theme.text }]} selectable>
+            ID: {user.userCode}
+          </Text>
+        </View>
+
+        {inviteSuccess ? (
+          <View
+            style={[
+              styles.feedbackBanner,
+              { backgroundColor: theme.successBg, borderColor: theme.cashGreenBorder },
+            ]}>
+            <Text style={[styles.successText, { color: theme.success }]}>{inviteSuccess}</Text>
+          </View>
+        ) : null}
+
+        {/* Pending Incoming Requests */}
+        {pendingIncoming.length > 0 ? (
+          <View style={styles.sectionBlock}>
+            <Text style={[styles.sectionTitle, { color: theme.text }]}>
+              Incoming Requests ({pendingIncoming.length})
+            </Text>
+            {pendingIncoming.map((conn) => {
+              const isHighlighted = highlightedConnectionId === conn.id;
+              const isApproving = approvingId === conn.id;
+              return (
+                <View
+                  key={conn.id}
+                  style={[
+                    styles.memberCard,
+                    {
+                      backgroundColor: isHighlighted ? theme.primaryBg : theme.elevatedSurface,
+                      borderColor: isHighlighted ? theme.primary : theme.border,
+                      borderWidth: isHighlighted ? 1.5 : 1,
+                    },
+                  ]}>
+                  <View style={styles.connTop}>
+                    <UserAvatar
+                      name={conn.requester.name}
+                      photo={conn.requester.profilePhoto}
+                      size={40}
+                    />
+                    <View style={styles.connInfo}>
+                      <View style={styles.nameWithPillRow}>
+                        <Text style={[styles.connName, { color: theme.text }]} numberOfLines={1}>
+                          {conn.requester.name}
+                          {conn.requester.shopName ? ` (${conn.requester.shopName})` : ''}
+                        </Text>
+                        {isHighlighted ? (
+                          <View style={[styles.newReqPill, { backgroundColor: theme.primary }]}>
+                            <Text style={[styles.newReqPillText, { color: theme.primaryText }]}>
+                              NEW
+                            </Text>
+                          </View>
+                        ) : null}
+                      </View>
+                      <Text
+                        style={[styles.connMeta, { color: theme.textSecondary }]}
+                        numberOfLines={1}>
+                        ID: {conn.requester.userCode} • Request from user
+                      </Text>
+                    </View>
+                  </View>
+                  <View style={styles.requestActionsRow}>
+                    <Pressable
+                      disabled={isApproving}
+                      onPress={() => handleApproveRequest(conn.id, conn.requester.name)}
+                      style={({ pressed }) => [
+                        styles.approveBtn,
+                        { backgroundColor: theme.success },
+                        pressed && styles.pressed,
+                      ]}>
+                      {isApproving ? (
+                        <ActivityIndicator
+                          size="small"
+                          color={isDark ? '#101820' : '#FFFFFF'}
+                        />
+                      ) : (
+                        <Text
+                          style={[
+                            styles.approveBtnText,
+                            { color: isDark ? '#101820' : '#FFFFFF' },
+                          ]}>
+                          Approve
+                        </Text>
+                      )}
+                    </Pressable>
+                    <Pressable
+                      disabled={isApproving}
+                      onPress={() => respondToConnection(conn.id, 'rejected')}
+                      style={({ pressed }) => [
+                        styles.declineBtn,
+                        { backgroundColor: theme.dangerBg, borderColor: theme.dangerSoft },
+                        pressed && styles.pressed,
+                      ]}>
+                      <Text style={[styles.declineBtnText, { color: theme.dangerText }]}>
+                        Decline
+                      </Text>
+                    </Pressable>
+                  </View>
+                </View>
+              );
+            })}
+          </View>
+        ) : null}
+
+        {/* Add Connection by User ID */}
+        <View
+          style={[
+            styles.inviteCard,
+            { backgroundColor: theme.elevatedSurface, borderColor: theme.border },
+          ]}>
+          <Text style={[styles.sectionTitle, { color: theme.text }]}>
+            Add Connection by User ID
+          </Text>
+
+          <View style={styles.field}>
+            <Text style={[styles.label, { color: theme.textSecondary }]}>User ID *</Text>
+            <TextInput
+              value={connectorCode}
+              onChangeText={(v) => {
+                setConnectorCode(v);
+                setInviteError(null);
+              }}
+              placeholder="e.g., SK-ABC123"
+              placeholderTextColor={theme.placeholder}
+              autoCapitalize="characters"
+              returnKeyType="done"
+              onSubmitEditing={handleSendInvite}
+              style={[
+                styles.input,
+                {
+                  backgroundColor: theme.cardSolid,
+                  color: theme.text,
+                  borderColor: theme.inputBorder,
+                },
+              ]}
+            />
           </View>
 
-          <ScrollView
-            showsVerticalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
-            contentContainerStyle={styles.scrollBody}>
-            {/* Shareable Identity Box */}
-            <View
-              style={[
-                styles.myInfoCard,
-                { backgroundColor: theme.primaryBg, borderColor: theme.primary },
-              ]}>
-              <Text style={[styles.myInfoEyebrow, { color: theme.primary }]}>
-                SHARE YOUR ID & EMAIL TO RECEIVE INVITES
+          {inviteError ? (
+            <Text style={[styles.errorText, { color: theme.dangerText }]}>{inviteError}</Text>
+          ) : null}
+
+          <BlueGradientButton
+            disabled={sending}
+            onPress={handleSendInvite}
+            height={44}
+            borderRadius={Radii.button}>
+            {sending ? (
+              <ActivityIndicator color={theme.primaryText} />
+            ) : (
+              <Text style={[styles.sendInviteText, { color: theme.primaryText }]}>
+                Add Connection
               </Text>
-              <Text style={[styles.myInfoMain, { color: theme.text }]} selectable>
-                ID: {user.userCode}  •  {user.email}
-              </Text>
-            </View>
-
-            {/* Send Connection Invite */}
-            <View
-              style={[
-                styles.inviteCard,
-                { backgroundColor: theme.inputBg, borderColor: theme.border },
-              ]}>
-              <Text style={[styles.sectionTitle, { color: theme.text }]}>
-                Connect with Another User
-              </Text>
-
-              <View style={styles.field}>
-                <Text style={[styles.label, { color: theme.textSecondary }]}>
-                  Connector User ID *
-                </Text>
-                <TextInput
-                  value={connectorCode}
-                  onChangeText={(v) => {
-                    setConnectorCode(v);
-                    setInviteError(null);
-                  }}
-                  placeholder="e.g., SK-ABC123"
-                  placeholderTextColor={theme.textSecondary}
-                  autoCapitalize="characters"
-                  style={[
-                    styles.input,
-                    {
-                      backgroundColor: theme.card,
-                      color: theme.text,
-                      borderColor: theme.border,
-                    },
-                  ]}
-                />
-              </View>
-
-              <View style={styles.field}>
-                <Text style={[styles.label, { color: theme.textSecondary }]}>
-                  Connector Email *
-                </Text>
-                <TextInput
-                  value={connectorEmail}
-                  onChangeText={(v) => {
-                    setConnectorEmail(v);
-                    setInviteError(null);
-                  }}
-                  placeholder="partner@shop.com"
-                  placeholderTextColor={theme.textSecondary}
-                  keyboardType="email-address"
-                  autoCapitalize="none"
-                  style={[
-                    styles.input,
-                    {
-                      backgroundColor: theme.card,
-                      color: theme.text,
-                      borderColor: theme.border,
-                    },
-                  ]}
-                />
-              </View>
-
-              {inviteError ? (
-                <Text style={[styles.errorText, { color: theme.danger }]}>{inviteError}</Text>
-              ) : null}
-              {inviteSuccess ? (
-                <Text style={[styles.successText, { color: theme.success }]}>{inviteSuccess}</Text>
-              ) : null}
-
-              <Pressable
-                disabled={sending}
-                onPress={handleSendInvite}
-                style={({ pressed }) => [
-                  styles.sendInviteBtn,
-                  { backgroundColor: theme.primary },
-                  (pressed || sending) && styles.pressed,
-                ]}>
-                {sending ? (
-                  <ActivityIndicator color={theme.primaryText} />
-                ) : (
-                  <Text style={[styles.sendInviteText, { color: theme.primaryText }]}>
-                    Send Connection Invite
-                  </Text>
-                )}
-              </Pressable>
-            </View>
-
-            {/* Incoming Invites & People Connected to You (with Permission Dropdown) */}
-            <View style={styles.sectionBlock}>
-              <Text style={[styles.sectionTitle, { color: theme.text }]}>
-                Incoming Invites & Access Control ({incomingConnections.length})
-              </Text>
-              {incomingConnections.length === 0 ? (
-                <Text style={[styles.emptySmall, { color: theme.textSecondary }]}>
-                  No one has requested access to your checklists yet.
-                </Text>
-              ) : (
-                incomingConnections.map((conn) => (
-                  <ConnectionPermissionCard
-                    key={conn.id}
-                    connection={conn}
-                    ownChecklists={ownChecklists}
-                    onUpdated={refreshConnections}
-                    defaultExpanded={false}
-                  />
-                ))
-              )}
-            </View>
-
-            {/* Outgoing Invites / Connected Workspaces */}
-            <View style={styles.sectionBlock}>
-              <Text style={[styles.sectionTitle, { color: theme.text }]}>
-                Your Sent Invites & Connected Workspaces ({outgoingConnections.length})
-              </Text>
-              {outgoingConnections.length === 0 ? (
-                <Text style={[styles.emptySmall, { color: theme.textSecondary }]}>
-                  You have not sent any connection invites yet.
-                </Text>
-              ) : (
-                outgoingConnections.map((conn) => {
-                  const isApproved = conn.status === 'approved';
-                  return (
-                    <Pressable
-                      key={conn.id}
-                      disabled={!isApproved}
-                      onPress={() => {
-                        if (!isApproved) return;
-                        switchWorkspace(conn.recipient.id);
-                        closeMenuModal();
-                      }}
-                      style={({ pressed }) => [
-                        styles.outgoingCard,
-                        {
-                          backgroundColor: theme.inputBg,
-                          borderColor: isApproved ? theme.primary : theme.border,
-                        },
-                        isApproved && pressed && styles.pressed,
-                      ]}>
-                      <View style={styles.connTop}>
-                        <UserAvatar
-                          name={conn.recipient.name}
-                          photo={conn.recipient.profilePhoto}
-                          size={40}
-                        />
-                        <View style={styles.connInfo}>
-                          <Text style={[styles.connName, { color: theme.text }]} numberOfLines={1}>
-                            {conn.recipient.name}
-                            {conn.recipient.shopName ? ` (${conn.recipient.shopName})` : ''}
-                          </Text>
-                          <Text
-                            style={[styles.connMeta, { color: theme.textSecondary }]}
-                            numberOfLines={1}>
-                            {conn.recipient.userCode} • {conn.recipient.email}
-                          </Text>
-                        </View>
-                        <View
-                          style={[
-                            styles.statusBadge,
-                            {
-                              backgroundColor:
-                                conn.status === 'approved'
-                                  ? theme.successBg
-                                  : conn.status === 'rejected'
-                                    ? theme.dangerBg
-                                    : theme.warningBg,
-                            },
-                          ]}>
-                          <Text
-                            style={[
-                              styles.statusBadgeText,
-                              {
-                                color:
-                                  conn.status === 'approved'
-                                    ? theme.success
-                                    : conn.status === 'rejected'
-                                      ? theme.danger
-                                      : theme.warning,
-                              },
-                            ]}>
-                            {conn.status.toUpperCase()}
-                          </Text>
-                        </View>
-                      </View>
-
-                      {isApproved ? (
-                        <Text style={[styles.openWorkspaceHint, { color: theme.primary }]}>
-                          Tap card to open {conn.recipient.name}'s workspace ›
-                        </Text>
-                      ) : null}
-                    </Pressable>
-                  );
-                })
-              )}
-            </View>
-          </ScrollView>
+            )}
+          </BlueGradientButton>
         </View>
-      </KeyboardAvoidingView>
-    </Modal>
+
+        {/* Connected Members List (Common Connectors: Add / Remove only) */}
+        <View style={styles.sectionBlock}>
+          <Text style={[styles.sectionTitle, { color: theme.text }]}>
+            Connected Members ({connectedMembers.length})
+          </Text>
+          <Text style={[styles.sectionHint, { color: theme.textSecondary }]}>
+            Connected users are shared across the app. Manage checklist access and permissions
+            inside each checklist&apos;s Group settings.
+          </Text>
+
+          {connectedMembers.length === 0 ? (
+            <View
+              style={[
+                styles.emptyBox,
+                { backgroundColor: theme.elevatedSurface, borderColor: theme.border },
+              ]}>
+              <Text style={[styles.emptySmall, { color: theme.textSecondary }]}>
+                No connected members yet. Enter someone&apos;s User ID above to connect.
+              </Text>
+            </View>
+          ) : (
+            connectedMembers.map((member) => (
+              <View
+                key={member.connectionId}
+                style={[
+                  styles.memberCard,
+                  {
+                    backgroundColor: theme.elevatedSurface,
+                    borderColor: theme.border,
+                  },
+                ]}>
+                <View style={styles.connTop}>
+                  <UserAvatar
+                    name={member.user.name}
+                    photo={member.user.profilePhoto}
+                    size={40}
+                  />
+                  <View style={styles.connInfo}>
+                    <Text style={[styles.connName, { color: theme.text }]} numberOfLines={1}>
+                      {member.user.name}
+                      {member.user.shopName ? ` (${member.user.shopName})` : ''}
+                    </Text>
+                    <Text
+                      style={[styles.connMeta, { color: theme.textSecondary }]}
+                      numberOfLines={1}>
+                      ID: {member.user.userCode}
+                    </Text>
+                  </View>
+
+                  <Pressable
+                    onPress={() => handleRemoveConnectedMember(member)}
+                    style={({ pressed }) => [
+                      styles.removeBtn,
+                      { backgroundColor: theme.dangerBg, borderColor: theme.dangerSoft },
+                      pressed && styles.pressed,
+                    ]}>
+                    <Text style={[styles.removeBtnText, { color: theme.dangerText }]}>
+                      Remove
+                    </Text>
+                  </Pressable>
+                </View>
+              </View>
+            ))
+          )}
+        </View>
+
+        {/* Sent Requests (Pending / Rejected) */}
+        {pendingOutgoing.length > 0 ? (
+          <View style={styles.sectionBlock}>
+            <Text style={[styles.sectionTitle, { color: theme.text }]}>
+              Sent Requests ({pendingOutgoing.length})
+            </Text>
+            {pendingOutgoing.map((conn) => (
+              <View
+                key={conn.id}
+                style={[
+                  styles.memberCard,
+                  { backgroundColor: theme.elevatedSurface, borderColor: theme.border },
+                ]}>
+                <View style={styles.connTop}>
+                  <UserAvatar
+                    name={conn.recipient.name}
+                    photo={conn.recipient.profilePhoto}
+                    size={38}
+                  />
+                  <View style={styles.connInfo}>
+                    <Text style={[styles.connName, { color: theme.text }]} numberOfLines={1}>
+                      {conn.recipient.name}
+                    </Text>
+                    <Text
+                      style={[styles.connMeta, { color: theme.textSecondary }]}
+                      numberOfLines={1}>
+                      {conn.recipient.userCode}
+                    </Text>
+                  </View>
+                  <View
+                    style={[
+                      styles.statusBadge,
+                      {
+                        backgroundColor:
+                          conn.status === 'rejected' ? theme.dangerBg : theme.warningBg,
+                      },
+                    ]}>
+                    <Text
+                      style={[
+                        styles.statusBadgeText,
+                        {
+                          color: conn.status === 'rejected' ? theme.dangerText : theme.warning,
+                        },
+                      ]}>
+                      {conn.status.toUpperCase()}
+                    </Text>
+                  </View>
+                  <Pressable
+                    onPress={() => removeConnection(conn.id)}
+                    style={({ pressed }) => [
+                      styles.cancelSmallBtn,
+                      {
+                        backgroundColor: theme.lightBlue,
+                        borderColor: theme.secondaryBorder,
+                      },
+                      pressed && styles.pressed,
+                    ]}>
+                    <Text style={[styles.cancelSmallText, { color: theme.deepSlate }]}>
+                      Cancel
+                    </Text>
+                  </Pressable>
+                </View>
+              </View>
+            ))}
+          </View>
+        ) : null}
+      </ScrollView>
+    </KeyboardModalShell>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.5)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: Spacing.three,
-  },
-  card: {
-    width: '100%',
-    maxWidth: 500,
-    maxHeight: '90%',
-    borderRadius: 14,
-    borderWidth: 1,
-    padding: Spacing.three,
-    gap: 12,
-  },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -358,12 +482,16 @@ const styles = StyleSheet.create({
     fontFamily: FontFamily.extrabold,
     fontSize: 18,
   },
+  scrollArea: {
+    flexGrow: 0,
+    flexShrink: 1,
+  },
   scrollBody: {
     gap: 14,
     paddingBottom: 10,
   },
   myInfoCard: {
-    borderRadius: 10,
+    borderRadius: Radii.inner,
     borderWidth: 1,
     padding: 12,
     gap: 3,
@@ -375,10 +503,15 @@ const styles = StyleSheet.create({
   },
   myInfoMain: {
     fontFamily: FontFamily.extrabold,
-    fontSize: 13,
+    fontSize: 15,
+  },
+  feedbackBanner: {
+    borderRadius: Radii.inner,
+    borderWidth: 1,
+    padding: 10,
   },
   inviteCard: {
-    borderRadius: 12,
+    borderRadius: Radii.card,
     borderWidth: 1,
     padding: 12,
     gap: 10,
@@ -386,6 +519,11 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontFamily: FontFamily.bold,
     fontSize: 15,
+  },
+  sectionHint: {
+    fontFamily: FontFamily.regular,
+    fontSize: 12,
+    lineHeight: 17,
   },
   field: {
     gap: 5,
@@ -398,7 +536,7 @@ const styles = StyleSheet.create({
   },
   input: {
     height: 44,
-    borderRadius: 9,
+    borderRadius: Radii.input,
     borderWidth: 1,
     paddingHorizontal: 12,
     fontFamily: FontFamily.medium,
@@ -410,29 +548,32 @@ const styles = StyleSheet.create({
   },
   successText: {
     fontFamily: FontFamily.semibold,
-    fontSize: 12,
-  },
-  sendInviteBtn: {
-    height: 44,
-    borderRadius: 9,
-    alignItems: 'center',
-    justifyContent: 'center',
+    fontSize: 12.5,
+    lineHeight: 18,
   },
   sendInviteText: {
     fontFamily: FontFamily.bold,
     fontSize: 14,
   },
   sectionBlock: {
-    gap: 10,
+    gap: 8,
+  },
+  emptyBox: {
+    borderRadius: Radii.inner,
+    borderWidth: 1,
+    padding: 14,
+    alignItems: 'center',
   },
   emptySmall: {
     fontFamily: FontFamily.regular,
     fontSize: 13,
+    textAlign: 'center',
+    lineHeight: 18,
   },
-  outgoingCard: {
-    borderRadius: 12,
+  memberCard: {
+    borderRadius: Radii.inner,
     borderWidth: 1,
-    padding: 12,
+    padding: 11,
     gap: 10,
   },
   connTop: {
@@ -444,7 +585,22 @@ const styles = StyleSheet.create({
     flex: 1,
     gap: 2,
   },
+  nameWithPillRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  newReqPill: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  newReqPillText: {
+    fontFamily: FontFamily.extrabold,
+    fontSize: 9,
+  },
   connName: {
+    flexShrink: 1,
     fontFamily: FontFamily.bold,
     fontSize: 14,
   },
@@ -452,19 +608,65 @@ const styles = StyleSheet.create({
     fontFamily: FontFamily.regular,
     fontSize: 12,
   },
+  removeBtn: {
+    height: 34,
+    paddingHorizontal: 11,
+    borderRadius: Radii.badge,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  removeBtnText: {
+    fontFamily: FontFamily.bold,
+    fontSize: 12,
+  },
+  requestActionsRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  approveBtn: {
+    flex: 1.2,
+    height: 38,
+    borderRadius: Radii.badge,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 8,
+  },
+  approveBtnText: {
+    color: '#FFFFFF',
+    fontFamily: FontFamily.bold,
+    fontSize: 12.5,
+  },
+  declineBtn: {
+    flex: 0.8,
+    height: 38,
+    borderRadius: Radii.badge,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  declineBtnText: {
+    fontFamily: FontFamily.bold,
+    fontSize: 12.5,
+  },
   statusBadge: {
     paddingHorizontal: 8,
     paddingVertical: 3,
-    borderRadius: 6,
+    borderRadius: Radii.badge,
   },
   statusBadgeText: {
     fontFamily: FontFamily.extrabold,
     fontSize: 10,
   },
-  openWorkspaceHint: {
-    fontFamily: FontFamily.bold,
-    fontSize: 12,
-    textAlign: 'right',
+  cancelSmallBtn: {
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: Radii.badge,
+    borderWidth: 1,
+  },
+  cancelSmallText: {
+    fontFamily: FontFamily.semibold,
+    fontSize: 11.5,
   },
   pressed: {
     opacity: 0.78,

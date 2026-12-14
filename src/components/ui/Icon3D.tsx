@@ -60,7 +60,6 @@ const ICON_SPECS: Record<Icon3DName, IconAssetSpec> = {
   bell: {
     source: require('@/assets/images/icons/bell.png'),
     defaultTone: 'amber',
-    darkMonochrome: true,
   },
   menu: { source: require('@/assets/images/icons/menu.png'), defaultTone: 'stone', monochrome: true },
   checklist: { source: require('@/assets/images/icons/checklist.png'), defaultTone: 'terracotta' },
@@ -71,7 +70,6 @@ const ICON_SPECS: Record<Icon3DName, IconAssetSpec> = {
   basket: {
     source: require('@/assets/images/icons/basket.png'),
     defaultTone: 'terracotta',
-    darkMonochrome: true,
   },
   cart: { source: require('@/assets/images/icons/cart.png'), defaultTone: 'terracotta' },
   plus: {
@@ -82,12 +80,10 @@ const ICON_SPECS: Record<Icon3DName, IconAssetSpec> = {
   edit: {
     source: require('@/assets/images/icons/edit.png'),
     defaultTone: 'slate',
-    darkMonochrome: true,
   },
   trash: {
     source: require('@/assets/images/icons/trash.png'),
     defaultTone: 'crimson',
-    darkMonochrome: true,
   },
   check: { source: require('@/assets/images/icons/check.png'), defaultTone: 'sage' },
   clock: { source: require('@/assets/images/icons/clock.png'), defaultTone: 'amber' },
@@ -95,46 +91,38 @@ const ICON_SPECS: Record<Icon3DName, IconAssetSpec> = {
   sort: {
     source: require('@/assets/images/icons/sort.png'),
     defaultTone: 'slate',
-    monochrome: true,
   },
   filter: {
     source: require('@/assets/images/icons/filter.png'),
     defaultTone: 'slate',
-    monochrome: true,
   },
   calendar: { source: require('@/assets/images/icons/calendar.png'), defaultTone: 'terracotta' },
   history: {
     source: require('@/assets/images/icons/history.png'),
     defaultTone: 'slate',
-    monochrome: true,
   },
-  receipt: { source: require('@/assets/images/icons/receipt.png'), defaultTone: 'slate' },
+  receipt: { source: require('@/assets/images/icons/receipt.png'), defaultTone: 'plum' },
   user: {
     source: require('@/assets/images/icons/user.png'),
     defaultTone: 'terracotta',
-    monochrome: true,
   },
   email: { source: require('@/assets/images/icons/email.png'), defaultTone: 'slate' },
   connections: {
     source: require('@/assets/images/icons/connections.png'),
     defaultTone: 'terracotta',
-    monochrome: true,
   },
-  settings: { source: require('@/assets/images/icons/settings.png'), defaultTone: 'stone' },
+  settings: { source: require('@/assets/images/icons/settings.png'), defaultTone: 'slate' },
   signout: {
     source: require('@/assets/images/icons/signout.png'),
     defaultTone: 'crimson',
-    darkMonochrome: true,
   },
   lock: {
     source: require('@/assets/images/icons/lock.png'),
     defaultTone: 'amber',
-    darkMonochrome: true,
   },
   wallet: {
     source: require('@/assets/images/icons/wallet.png'),
     defaultTone: 'sage',
-    darkMonochrome: true,
   },
   close: {
     source: require('@/assets/images/icons/close.png'),
@@ -175,44 +163,44 @@ const TONE_PALETTE_LIGHT: Record<
   { bg: string; border: string; tint: string }
 > = {
   terracotta: {
-    bg: 'rgba(9, 9, 11, 0.08)',
-    border: 'rgba(9, 9, 11, 0.18)',
-    tint: '#09090B',
+    bg: '#EAF4F9',
+    border: '#C5E5F5',
+    tint: '#416B89',
   },
   slate: {
-    bg: 'rgba(24, 24, 27, 0.07)',
-    border: 'rgba(24, 24, 27, 0.17)',
-    tint: '#27272A',
+    bg: '#C5E5F5',
+    border: '#B2DCF0',
+    tint: '#416B89',
   },
   plum: {
-    bg: 'rgba(63, 63, 70, 0.08)',
-    border: 'rgba(63, 63, 70, 0.18)',
-    tint: '#3F3F46',
+    bg: '#EEE9F7',
+    border: '#D9D5F0',
+    tint: '#706A9C',
   },
   sage: {
-    bg: 'rgba(22, 122, 64, 0.11)',
-    border: 'rgba(22, 122, 64, 0.24)',
-    tint: '#167A40',
+    bg: '#E7F4EB',
+    border: '#A8D5BA',
+    tint: '#39765A',
   },
   amber: {
-    bg: 'rgba(180, 83, 9, 0.11)',
-    border: 'rgba(180, 83, 9, 0.24)',
-    tint: '#B45309',
+    bg: '#FDF6E4',
+    border: '#F5D99B',
+    tint: '#99712F',
   },
   crimson: {
-    bg: 'rgba(220, 38, 38, 0.10)',
-    border: 'rgba(220, 38, 38, 0.22)',
-    tint: '#DC2626',
+    bg: '#FCEFEF',
+    border: '#E9A5A5',
+    tint: '#B65353',
   },
   stone: {
-    bg: 'rgba(82, 82, 91, 0.09)',
-    border: 'rgba(82, 82, 91, 0.18)',
-    tint: '#52525B',
+    bg: '#F1F6F9',
+    border: '#E3EBF0',
+    tint: '#748596',
   },
   espresso: {
-    bg: 'rgba(255, 255, 255, 0.18)',
-    border: 'rgba(255, 255, 255, 0.30)',
-    tint: '#FFFFFF',
+    bg: 'rgba(255, 255, 255, 0.56)',
+    border: 'rgba(65, 107, 137, 0.20)',
+    tint: '#202D3A',
   },
 };
 
@@ -221,44 +209,44 @@ const TONE_PALETTE_DARK: Record<
   { bg: string; border: string; tint: string }
 > = {
   terracotta: {
-    bg: 'rgba(255, 255, 255, 0.11)',
-    border: 'rgba(255, 255, 255, 0.20)',
-    tint: '#FAFAFA',
+    bg: '#29465A',
+    border: '#3A5F78',
+    tint: '#8CCCEB',
   },
   slate: {
-    bg: 'rgba(255, 255, 255, 0.09)',
-    border: 'rgba(255, 255, 255, 0.18)',
-    tint: '#E4E4E7',
+    bg: '#243342',
+    border: '#344454',
+    tint: '#8CCCEB',
   },
   plum: {
-    bg: 'rgba(255, 255, 255, 0.08)',
-    border: 'rgba(255, 255, 255, 0.16)',
-    tint: '#D4D4D8',
+    bg: 'rgba(217, 213, 240, 0.16)',
+    border: 'rgba(217, 213, 240, 0.34)',
+    tint: '#C9C3EA',
   },
   sage: {
-    bg: 'rgba(34, 197, 94, 0.14)',
-    border: 'rgba(34, 197, 94, 0.28)',
-    tint: '#4ADE80',
+    bg: 'rgba(139, 198, 165, 0.16)',
+    border: 'rgba(139, 198, 165, 0.34)',
+    tint: '#8BC6A5',
   },
   amber: {
-    bg: 'rgba(245, 158, 11, 0.14)',
-    border: 'rgba(245, 158, 11, 0.28)',
-    tint: '#FBBF24',
+    bg: 'rgba(229, 196, 126, 0.16)',
+    border: 'rgba(229, 196, 126, 0.32)',
+    tint: '#E5C47E',
   },
   crimson: {
-    bg: 'rgba(239, 68, 68, 0.14)',
-    border: 'rgba(239, 68, 68, 0.28)',
-    tint: '#F87171',
+    bg: 'rgba(227, 154, 154, 0.16)',
+    border: 'rgba(227, 154, 154, 0.32)',
+    tint: '#E39A9A',
   },
   stone: {
-    bg: 'rgba(255, 255, 255, 0.08)',
-    border: 'rgba(255, 255, 255, 0.16)',
-    tint: '#A1A1AA',
+    bg: '#243342',
+    border: '#344454',
+    tint: '#A7B6C3',
   },
   espresso: {
-    bg: 'rgba(9, 9, 11, 0.10)',
-    border: 'rgba(9, 9, 11, 0.22)',
-    tint: '#09090B',
+    bg: 'rgba(16, 24, 32, 0.16)',
+    border: 'rgba(16, 24, 32, 0.24)',
+    tint: '#101820',
   },
 };
 
@@ -280,8 +268,7 @@ interface Icon3DProps {
 }
 
 /**
- * Centered real-like shaded PNG icon inside a soft-glass rounded container.
- * Uses expo-image instead of font-based SymbolView so every icon sits dead-center.
+ * Centered shaded PNG icon inside a soft-tinted Sky Blue / Mist / Sage rounded container.
  */
 export function Icon3D({ name, size = 'md', tone, style }: Icon3DProps) {
   const { isDark } = useThemeMode();
@@ -292,27 +279,17 @@ export function Icon3D({ name, size = 'md', tone, style }: Icon3DProps) {
   const shouldTint = Boolean(spec.monochrome || (isDark && spec.darkMonochrome));
 
   const isColoredOnPrimaryButton = resolvedTone === 'espresso' && !shouldTint;
-  const isMonoShadedOnDark =
-    isDark &&
-    !shouldTint &&
-    resolvedTone !== 'espresso' &&
-    resolvedTone !== 'sage' &&
-    resolvedTone !== 'amber' &&
-    resolvedTone !== 'crimson';
+  const isColoredOnDark = isDark && !shouldTint && resolvedTone !== 'espresso';
 
   const boxBg = isColoredOnPrimaryButton
-    ? isDark
-      ? 'rgba(9, 9, 11, 0.08)'
-      : 'rgba(255, 255, 255, 0.94)'
-    : isMonoShadedOnDark
-      ? 'rgba(161, 161, 170, 0.26)'
+    ? 'rgba(255, 255, 255, 0.94)'
+    : isColoredOnDark
+      ? 'rgba(215, 236, 248, 0.92)'
       : palette.bg;
   const boxBorder = isColoredOnPrimaryButton
-    ? isDark
-      ? 'rgba(9, 9, 11, 0.16)'
-      : 'rgba(255, 255, 255, 0.98)'
-    : isMonoShadedOnDark
-      ? 'rgba(255, 255, 255, 0.16)'
+    ? 'rgba(255, 255, 255, 0.98)'
+    : isColoredOnDark
+      ? 'rgba(140, 204, 235, 0.48)'
       : palette.border;
 
   return (

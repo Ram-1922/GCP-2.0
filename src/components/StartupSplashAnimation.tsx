@@ -216,7 +216,7 @@ export function StartupSplashAnimation({ ready, backendStatus }: StartupSplashAn
           <Animated.View
             style={[
               styles.pulseRing,
-              { borderColor: theme.secondary, backgroundColor: theme.secondaryBg },
+              { borderColor: theme.primary, backgroundColor: theme.primaryBg },
               ringStyle,
             ]}
           />
@@ -224,7 +224,7 @@ export function StartupSplashAnimation({ ready, backendStatus }: StartupSplashAn
             style={[
               styles.logoBox,
               IosShadow,
-              { borderColor: theme.heroBorder },
+              { borderColor: theme.border },
               iconStyle,
             ]}>
             <Image source={APP_LOGO} style={styles.logoImage} contentFit="contain" />
@@ -237,7 +237,7 @@ export function StartupSplashAnimation({ ready, backendStatus }: StartupSplashAn
 
         <Animated.View style={[styles.textBlock, titleStyle]}>
           <Text style={[styles.appTitle, { color: theme.text }]}>GCP-2.0</Text>
-          <Text style={[styles.appSubtitle, { color: theme.secondary }]}>
+          <Text style={[styles.appSubtitle, { color: theme.deepSlate }]}>
             Smart Grocery & Budget Ledger
           </Text>
         </Animated.View>
@@ -259,7 +259,7 @@ export function StartupSplashAnimation({ ready, backendStatus }: StartupSplashAn
 
         <View style={styles.dotsRow}>
           <Animated.View style={[styles.dot, { backgroundColor: theme.primary }, dot1Style]} />
-          <Animated.View style={[styles.dot, { backgroundColor: theme.secondary }, dot2Style]} />
+          <Animated.View style={[styles.dot, { backgroundColor: theme.deepSlate }, dot2Style]} />
           <Animated.View style={[styles.dot, { backgroundColor: theme.cashGreen }, dot3Style]} />
         </View>
       </View>

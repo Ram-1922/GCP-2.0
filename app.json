@@ -53,6 +53,14 @@
           }
         }
       ],
+      [
+        "expo-notifications",
+        {
+          "defaultChannel": "connection-requests",
+          "color": "#416B89",
+          "enableRemoteNotifications": false
+        }
+      ],
       "expo-status-bar"
     ],
     "experiments": {

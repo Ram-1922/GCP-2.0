@@ -60,14 +60,14 @@ export function SearchAndSortBar({
   ];
 
   return (
-    <View style={[styles.wrapper, { paddingHorizontal: isTablet ? 0 : horizontalPadding }]}>
+    <View style={styles.wrapper}>
       <View style={styles.searchSortRow}>
         <View
           style={[
             styles.searchBox,
             {
-              backgroundColor: theme.card,
-              borderColor: theme.border,
+              backgroundColor: theme.inputBg,
+              borderColor: theme.inputBorder,
             },
           ]}>
           <Icon3D name="search" size="xs" tone="stone" />
@@ -75,7 +75,7 @@ export function SearchAndSortBar({
             value={searchQuery}
             onChangeText={onSearchChange}
             placeholder="Search products..."
-            placeholderTextColor={theme.textSecondary}
+            placeholderTextColor={theme.placeholder}
             returnKeyType="search"
             style={[styles.searchInput, { color: theme.text }]}
             accessibilityLabel="Search products"
@@ -96,8 +96,8 @@ export function SearchAndSortBar({
           style={({ pressed }) => [
             styles.controlButton,
             {
-              backgroundColor: categoryFilter !== 'all' ? theme.accentBg : theme.card,
-              borderColor: categoryFilter !== 'all' ? theme.accent : theme.border,
+              backgroundColor: categoryFilter !== 'all' ? theme.primary : theme.cardSolid,
+              borderColor: categoryFilter !== 'all' ? theme.deepSlate : theme.border,
             },
             pressed && styles.pressed,
           ]}
@@ -106,13 +106,13 @@ export function SearchAndSortBar({
           <Icon3D
             name="filter"
             size="xs"
-            tone={categoryFilter !== 'all' ? 'plum' : 'slate'}
+            tone={categoryFilter !== 'all' ? 'espresso' : 'slate'}
           />
           {!isNarrow ? (
             <Text
               style={[
                 styles.controlButtonText,
-                { color: categoryFilter !== 'all' ? theme.accent : theme.text },
+                { color: categoryFilter !== 'all' ? theme.primaryText : theme.text },
               ]}
               numberOfLines={1}>
               Filter
@@ -125,7 +125,7 @@ export function SearchAndSortBar({
           style={({ pressed }) => [
             styles.controlButton,
             {
-              backgroundColor: theme.card,
+              backgroundColor: theme.cardSolid,
               borderColor: theme.border,
             },
             pressed && styles.pressed,
@@ -152,8 +152,8 @@ export function SearchAndSortBar({
                 style={({ pressed }) => [
                   styles.filterChip,
                   {
-                    backgroundColor: isActive ? theme.primaryBg : theme.backgroundElement,
-                    borderColor: isActive ? theme.primary : 'transparent',
+                    backgroundColor: isActive ? theme.primary : theme.pendingBg,
+                    borderColor: isActive ? theme.deepSlate : theme.border,
                   },
                   pressed && styles.pressed,
                 ]}
@@ -162,7 +162,7 @@ export function SearchAndSortBar({
                 <Text
                   style={[
                     styles.filterChipText,
-                    { color: isActive ? theme.primary : theme.textSecondary },
+                    { color: isActive ? theme.primaryText : theme.textSecondary },
                   ]}>
                   {chip.label}
                 </Text>
@@ -193,7 +193,7 @@ export function SearchAndSortBar({
         transparent
         animationType="fade"
         onRequestClose={() => setFilterModalVisible(false)}>
-        <View style={styles.modalBackdrop}>
+        <View style={[styles.modalBackdrop, { backgroundColor: theme.modalBackdrop }]}>
           <Pressable style={StyleSheet.absoluteFill} onPress={() => setFilterModalVisible(false)} />
           <View
             style={[
@@ -266,7 +266,7 @@ export function SearchAndSortBar({
         transparent
         animationType="fade"
         onRequestClose={() => setSortModalVisible(false)}>
-        <View style={styles.modalBackdrop}>
+        <View style={[styles.modalBackdrop, { backgroundColor: theme.modalBackdrop }]}>
           <Pressable style={StyleSheet.absoluteFill} onPress={() => setSortModalVisible(false)} />
           <View
             style={[
@@ -420,7 +420,7 @@ const styles = StyleSheet.create({
   },
   modalBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.5)',
+    backgroundColor: 'rgba(23, 43, 58, 0.36)',
     justifyContent: 'center',
     alignItems: 'center',
     padding: Spacing.four,
@@ -431,7 +431,7 @@ const styles = StyleSheet.create({
     maxHeight: '78%',
     borderRadius: Radii.modal,
     borderWidth: 1,
-    padding: Spacing.three,
+    padding: Spacing.three + 2,
     gap: Spacing.two,
   },
   modalHeader: {

@@ -14,7 +14,7 @@ interface GlassCardProps {
 const USE_NATIVE_LIQUID_GLASS = Platform.OS === 'ios' && isLiquidGlassAvailable();
 
 /**
- * Calm iOS-style frosted glass surface with crisp squared-rounded or full-bleed edges.
+ * Clean iOS-inspired elevated surface with subtle Slate Blue × Mist hairline border.
  */
 export function GlassCard({
   children,
@@ -78,8 +78,8 @@ const styles = StyleSheet.create({
   specularEdge: {
     position: 'absolute',
     top: 0,
-    left: 12,
-    right: 12,
+    left: 14,
+    right: 14,
     height: 1,
     opacity: 0.75,
   },

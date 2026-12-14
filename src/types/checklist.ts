@@ -46,6 +46,25 @@ export interface ChecklistItem {
   addedBy?: ActorSummary | null;
 }
 
+export interface ChecklistMemberPermissions {
+  canDoAll: boolean;
+  canAddItems: boolean;
+  canPurchase: boolean;
+  canAddPayment: boolean;
+  canFinish: boolean;
+  canViewHistory: boolean;
+}
+
+export interface ChecklistMember {
+  userId: string;
+  userCode: string;
+  name: string;
+  shopName: string;
+  profilePhoto?: string | null;
+  permissions: ChecklistMemberPermissions;
+  addedAt: number;
+}
+
 export interface Checklist {
   id: string;
   ownerId?: string;
@@ -56,6 +75,7 @@ export interface Checklist {
   budget: number;
   paymentMethod: PaymentMethod;
   payments: PaymentEntry[];
+  members?: ChecklistMember[];
   createdAt: number;
   completedAt: number | null;
   isCompleted: boolean;
@@ -119,25 +139,20 @@ export interface UserPreview {
   phoneVerified: boolean;
 }
 
-export interface ConnectionPermissions {
-  canDoAll: boolean;
-  canCreateChecklist: boolean;
-  canAddItems: boolean;
-  canPurchase: boolean;
-  canViewHistory: boolean;
-}
-
-export type ChecklistAccessMode = 'all' | 'specific';
 export type ConnectionStatus = 'pending' | 'approved' | 'rejected';
 
 export interface ConnectionRecord {
   id: string;
   status: ConnectionStatus;
-  checklistAccessMode: ChecklistAccessMode;
-  allowedChecklistIds: string[];
-  permissions: ConnectionPermissions;
   requester: UserPreview;
   recipient: UserPreview;
   createdAt: number;
   updatedAt: number;
+}
+
+export interface ConnectedMemberRecord {
+  id: string;
+  connectionId: string;
+  user: UserPreview;
+  connectedAt: number;
 }

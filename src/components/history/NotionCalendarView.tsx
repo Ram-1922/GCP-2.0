@@ -2,8 +2,11 @@ import { Image } from 'expo-image';
 import { memo, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { CardBackdropImage } from '@/components/ui/CardBackdropImage';
+
 const CHEVRON_LEFT_ICON = require('@/assets/images/icons/chevronLeft.png');
 const CHEVRON_RIGHT_ICON = require('@/assets/images/icons/chevronRight.png');
+const CALENDAR_ICON = require('@/assets/images/icons/calendar.png');
 
 import { ActorBadge } from '@/components/ui/ActorBadge';
 import { AnimatedCardPressable } from '@/components/ui/AnimatedCardPressable';
@@ -11,7 +14,7 @@ import { Icon3D } from '@/components/ui/Icon3D';
 import { PaymentModeBadge } from '@/components/ui/PaymentModeBadge';
 import { FontFamily, IosShadow, Radii, Spacing } from '@/constants/theme';
 import { useResponsive } from '@/hooks/use-responsive';
-import { useTheme } from '@/hooks/use-theme';
+import { useTheme, useThemeMode } from '@/hooks/use-theme';
 import { Checklist } from '@/types/checklist';
 import {
   dateKeyFromParts,
@@ -40,7 +43,8 @@ export const NotionCalendarView = memo(function NotionCalendarView({
   onSelectChecklist,
 }: NotionCalendarViewProps) {
   const theme = useTheme();
-  const { isCompact, isTablet, cardPadding, horizontalPadding } = useResponsive();
+  const { isDark } = useThemeMode();
+  const { isCompact, isTablet, cardPadding } = useResponsive();
   const today = useMemo(() => new Date(), []);
   const todayKey = toLocalDateKey(today.getTime());
 
@@ -61,10 +65,9 @@ export const NotionCalendarView = memo(function NotionCalendarView({
     return map;
   }, [checklists]);
 
-  const monthLabel = useMemo(() => {
+  const monthName = useMemo(() => {
     return new Date(cursor.year, cursor.month, 1).toLocaleDateString(undefined, {
       month: 'long',
-      year: 'numeric',
     });
   }, [cursor.year, cursor.month]);
 
@@ -156,24 +159,47 @@ export const NotionCalendarView = memo(function NotionCalendarView({
     });
   }, [selectedDateKey]);
 
-  const dayMinHeight = isCompact ? 54 : isTablet ? 74 : 64;
+  const dayMinHeight = isCompact ? 48 : isTablet ? 60 : 54;
+  const selectedBg = isDark ? '#8CCCEB' : '#202D3A';
+  const selectedTextColor = isDark ? '#101820' : '#FFFFFF';
 
   return (
     <View style={styles.container}>
+      {/* Image 3 Screen 2: Ultra-clean borderless minimalist calendar */}
       <View
         style={[
           styles.calendarCard,
-          isTablet && IosShadow,
-          !isTablet && styles.cardFlush,
+          IosShadow,
           {
             backgroundColor: theme.card,
             borderColor: theme.border,
+            paddingHorizontal: cardPadding,
+            paddingVertical: cardPadding,
           },
         ]}>
-        <View style={[styles.toolbar, isCompact && styles.toolbarCompact]}>
-          <Text style={[styles.monthTitle, isCompact && styles.monthTitleCompact, { color: theme.text }]}>
-            {monthLabel}
-          </Text>
+        <CardBackdropImage scene="waves" />
+        <View style={styles.toolbar}>
+          <View style={styles.toolbarTitleGroup}>
+            <View
+              style={[
+                styles.calendarBadge,
+                { backgroundColor: theme.lightBlue, borderColor: theme.secondaryBorder },
+              ]}>
+              <Image
+                source={CALENDAR_ICON}
+                contentFit="contain"
+                style={styles.calendarBadgeImg}
+              />
+            </View>
+            <View style={styles.monthYearStack}>
+              <Text style={[styles.yearTitle, isCompact && styles.yearTitleCompact, { color: theme.text }]}>
+                {cursor.year}
+              </Text>
+              <Text style={[styles.monthSubtitle, { color: theme.textSecondary }]}>
+                {monthName}
+              </Text>
+            </View>
+          </View>
 
           <View style={styles.navControls}>
             <Pressable
@@ -190,7 +216,7 @@ export const NotionCalendarView = memo(function NotionCalendarView({
               onPress={goPrevMonth}
               style={({ pressed }) => [
                 styles.arrowBtn,
-                { backgroundColor: theme.backgroundElement, borderColor: theme.border },
+                { backgroundColor: theme.elevatedSurface, borderColor: theme.border },
                 pressed && styles.pressed,
               ]}
               accessibilityLabel="Previous month">
@@ -198,7 +224,7 @@ export const NotionCalendarView = memo(function NotionCalendarView({
                 source={CHEVRON_LEFT_ICON}
                 contentFit="contain"
                 tintColor={theme.text}
-                style={{ width: 15, height: 15 }}
+                style={{ width: 14, height: 14 }}
               />
             </Pressable>
 
@@ -206,7 +232,7 @@ export const NotionCalendarView = memo(function NotionCalendarView({
               onPress={goNextMonth}
               style={({ pressed }) => [
                 styles.arrowBtn,
-                { backgroundColor: theme.backgroundElement, borderColor: theme.border },
+                { backgroundColor: theme.elevatedSurface, borderColor: theme.border },
                 pressed && styles.pressed,
               ]}
               accessibilityLabel="Next month">
@@ -214,108 +240,83 @@ export const NotionCalendarView = memo(function NotionCalendarView({
                 source={CHEVRON_RIGHT_ICON}
                 contentFit="contain"
                 tintColor={theme.text}
-                style={{ width: 15, height: 15 }}
+                style={{ width: 14, height: 14 }}
               />
             </Pressable>
           </View>
         </View>
 
-        <View style={[styles.weekdayRow, { borderColor: theme.border }]}>
-          {WEEKDAYS.map((day, idx) => (
-            <View
-              key={day}
-              style={[
-                styles.weekdayCell,
-                idx < 6 && {
-                  borderRightWidth: StyleSheet.hairlineWidth,
-                  borderRightColor: theme.border,
-                },
-              ]}>
+        <View style={styles.weekdayRow}>
+          {WEEKDAYS.map((day) => (
+            <View key={day} style={styles.weekdayCell}>
               <Text style={[styles.weekdayText, { color: theme.textSecondary }]}>{day}</Text>
             </View>
           ))}
         </View>
 
-        <View style={[styles.gridWrap, { borderColor: theme.border }]}>
+        <View style={styles.gridWrap}>
           {weeks.map((week, rowIdx) => (
-            <View
-              key={`week-${rowIdx}`}
-              style={[
-                styles.weekRow,
-                rowIdx < weeks.length - 1 && {
-                  borderBottomWidth: StyleSheet.hairlineWidth,
-                  borderBottomColor: theme.border,
-                },
-              ]}>
-              {week.map((cell, colIdx) => {
+            <View key={`week-${rowIdx}`} style={styles.weekRow}>
+              {week.map((cell) => {
                 const dayLists = checklistsByDate[cell.dateKey] ?? [];
                 const isToday = cell.dateKey === todayKey;
                 const isSelected = cell.dateKey === selectedDateKey;
-                const allCompleted =
-                  dayLists.length > 0 && dayLists.every((list) => list.isCompleted);
+                const dotsToShow = dayLists.slice(0, 3);
 
                 return (
                   <Pressable
                     key={cell.key}
                     onPress={() => setSelectedDateKey(cell.dateKey)}
-                    style={[
-                      styles.dayCell,
-                      { minHeight: dayMinHeight },
-                      colIdx < 6 && {
-                        borderRightWidth: StyleSheet.hairlineWidth,
-                        borderRightColor: theme.border,
-                      },
-                      !cell.inCurrentMonth && { backgroundColor: theme.inputBg },
-                      isSelected && {
-                        backgroundColor: theme.primaryBg,
-                      },
-                    ]}
+                    style={[styles.dayCell, { minHeight: dayMinHeight }]}
                     accessibilityLabel={`${cell.dateKey}, ${dayLists.length} ${dayLists.length === 1 ? 'list' : 'lists'}`}>
-                    <View style={styles.dayHeaderRow}>
-                      <View
+                    <View
+                      style={[
+                        styles.dayPill,
+                        isSelected
+                          ? { backgroundColor: selectedBg }
+                          : isToday
+                            ? {
+                                backgroundColor: theme.lightBlue,
+                                borderColor: theme.primary,
+                                borderWidth: 1.5,
+                              }
+                            : null,
+                      ]}>
+                      <Text
                         style={[
-                          styles.dayNumberWrap,
-                          isToday && { backgroundColor: theme.primary },
-                        ]}>
-                        <Text
-                          style={[
-                            styles.dayNumber,
-                            {
-                              color: isToday
-                                ? theme.primaryText
+                          styles.dayNumber,
+                          {
+                            color: isSelected
+                              ? selectedTextColor
+                              : isToday
+                                ? theme.deepSlate
                                 : cell.inCurrentMonth
                                   ? theme.text
                                   : theme.textSecondary,
-                              opacity: cell.inCurrentMonth || isToday ? 1 : 0.55,
-                            },
-                          ]}>
-                          {cell.dayNumber}
-                        </Text>
-                      </View>
+                            opacity: isSelected || isToday || cell.inCurrentMonth ? 1 : 0.38,
+                          },
+                        ]}>
+                        {cell.dayNumber}
+                      </Text>
                     </View>
 
-                    {dayLists.length > 0 ? (
-                      <View style={styles.countBadgeWrap}>
+                    <View style={styles.dotsRow}>
+                      {dotsToShow.map((list) => (
                         <View
+                          key={list.id}
                           style={[
-                            styles.listCountBadge,
+                            styles.eventDot,
                             {
-                              backgroundColor: allCompleted ? theme.successBg : theme.secondaryBg,
-                              borderColor: allCompleted
-                                ? theme.cashGreenBorder
-                                : theme.secondaryBorder,
+                              backgroundColor: list.isCompleted
+                                ? theme.success
+                                : isDark
+                                  ? theme.primary
+                                  : theme.deepSlate,
                             },
-                          ]}>
-                          <Text
-                            style={[
-                              styles.listCountBadgeText,
-                              { color: allCompleted ? theme.success : theme.secondary },
-                            ]}>
-                            {dayLists.length}
-                          </Text>
-                        </View>
-                      </View>
-                    ) : null}
+                          ]}
+                        />
+                      ))}
+                    </View>
                   </Pressable>
                 );
               })}
@@ -328,16 +329,17 @@ export const NotionCalendarView = memo(function NotionCalendarView({
       <View
         style={[
           styles.dayAgendaCard,
-          isTablet && IosShadow,
-          !isTablet && styles.cardFlush,
+          IosShadow,
           {
             backgroundColor: theme.card,
             borderColor: theme.border,
             paddingVertical: cardPadding,
-            paddingHorizontal: isTablet ? cardPadding : horizontalPadding,
+            paddingHorizontal: cardPadding,
           },
         ]}>
+        <CardBackdropImage scene="moon" />
         <View style={styles.agendaHeader}>
+          <Icon3D name="calendar" size="sm" tone="terracotta" />
           <View style={styles.agendaHeaderTextCol}>
             <Text style={[styles.agendaTitle, { color: theme.text }]}>{selectedDayFormatted}</Text>
             <Text style={[styles.agendaSubtitle, { color: theme.textSecondary }]}>
@@ -355,7 +357,7 @@ export const NotionCalendarView = memo(function NotionCalendarView({
           <View
             style={[
               styles.emptyDayBox,
-              { backgroundColor: theme.inputBg, borderColor: theme.border },
+              { backgroundColor: theme.elevatedSurface, borderColor: theme.border },
             ]}>
             <Text style={[styles.emptyDayText, { color: theme.textSecondary }]}>
               No checklists recorded on this date.
@@ -371,13 +373,19 @@ export const NotionCalendarView = memo(function NotionCalendarView({
                   key={list.id}
                   onPress={() => onSelectChecklist(list)}
                   activeBorderColor={theme.primary}
+                  borderRadius={Radii.inner}
                   style={[
                     styles.agendaItem,
                     {
-                      backgroundColor: theme.inputBg,
+                      backgroundColor: theme.elevatedSurface,
                       borderColor: theme.border,
                     },
                   ]}>
+                  <Icon3D
+                    name={list.isCompleted ? 'check' : 'checklist'}
+                    size="sm"
+                    tone={list.isCompleted ? 'sage' : 'terracotta'}
+                  />
                   <View style={styles.agendaItemLeft}>
                     <View style={styles.agendaBadges}>
                       <View
@@ -442,32 +450,52 @@ const styles = StyleSheet.create({
     gap: Spacing.three + 2,
   },
   calendarCard: {
-    borderRadius: Radii.card,
+    borderRadius: 22,
     borderWidth: 1,
+    gap: 12,
     overflow: 'hidden',
-  },
-  cardFlush: {
-    borderRadius: 0,
-    borderLeftWidth: 0,
-    borderRightWidth: 0,
+    position: 'relative',
   },
   toolbar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 14,
-    paddingVertical: 13,
     gap: 8,
+    zIndex: 2,
   },
-  toolbarCompact: {
-    flexWrap: 'wrap',
+  toolbarTitleGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
   },
-  monthTitle: {
+  calendarBadge: {
+    width: 38,
+    height: 38,
+    borderRadius: 11,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  calendarBadgeImg: {
+    width: 22,
+    height: 22,
+  },
+  monthYearStack: {
+    gap: 1,
+  },
+  yearTitle: {
     fontFamily: FontFamily.extrabold,
-    fontSize: 17,
+    fontSize: 22,
+    letterSpacing: -0.4,
+    lineHeight: 26,
   },
-  monthTitleCompact: {
-    fontSize: 15.5,
+  yearTitleCompact: {
+    fontSize: 19,
+    lineHeight: 23,
+  },
+  monthSubtitle: {
+    fontFamily: FontFamily.semibold,
+    fontSize: 13.5,
   },
   navControls: {
     flexDirection: 'row',
@@ -475,95 +503,99 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   todayBtn: {
-    height: 32,
-    paddingHorizontal: 11,
-    borderRadius: Radii.chip,
+    height: 34,
+    paddingHorizontal: 13,
+    borderRadius: 999,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
   todayBtnText: {
-    fontFamily: FontFamily.semibold,
+    fontFamily: FontFamily.bold,
     fontSize: 12,
   },
   arrowBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: Radii.chip,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
   weekdayRow: {
     flexDirection: 'row',
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    paddingTop: 4,
+    zIndex: 2,
   },
   weekdayCell: {
     flex: 1,
-    paddingVertical: 7,
+    paddingVertical: 6,
     alignItems: 'center',
   },
   weekdayText: {
     fontFamily: FontFamily.bold,
-    fontSize: 10,
-    textTransform: 'uppercase',
-    letterSpacing: 0.4,
+    fontSize: 11,
+    letterSpacing: 0.2,
   },
-  gridWrap: {},
+  gridWrap: {
+    gap: 2,
+    zIndex: 2,
+  },
   weekRow: {
     flexDirection: 'row',
   },
   dayCell: {
     flex: 1,
-    minHeight: 62,
-    padding: 5,
-    justifyContent: 'space-between',
-  },
-  dayHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'flex-start',
-  },
-  dayNumberWrap: {
-    minWidth: 20,
-    height: 20,
-    borderRadius: Radii.badge,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 4,
+    gap: 3,
+    paddingVertical: 2,
+  },
+  dayPill: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   dayNumber: {
     fontFamily: FontFamily.bold,
-    fontSize: 11,
+    fontSize: 13.5,
   },
-  countBadgeWrap: {
-    alignItems: 'flex-end',
-    justifyContent: 'flex-end',
-  },
-  listCountBadge: {
-    minWidth: 22,
-    height: 20,
-    paddingHorizontal: 6,
-    borderRadius: Radii.badge,
-    borderWidth: 1,
+  dotsRow: {
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 3,
+    height: 6,
   },
-  listCountBadgeText: {
-    fontFamily: FontFamily.extrabold,
-    fontSize: 11,
+  eventDot: {
+    width: 5,
+    height: 5,
+    borderRadius: 2.5,
   },
   dayAgendaCard: {
     borderRadius: Radii.card,
     borderWidth: 1,
     padding: Spacing.three + 4,
     gap: 14,
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  agendaWatermark: {
+    position: 'absolute',
+    right: 2,
+    bottom: -2,
+    width: 92,
+    height: 92,
+    opacity: 0.28,
   },
   agendaHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     gap: 10,
+    zIndex: 2,
   },
   agendaHeaderTextCol: {
     flex: 1,
@@ -591,6 +623,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     padding: 18,
     alignItems: 'center',
+    zIndex: 2,
   },
   emptyDayText: {
     fontFamily: FontFamily.regular,
@@ -598,6 +631,7 @@ const styles = StyleSheet.create({
   },
   agendaList: {
     gap: 10,
+    zIndex: 2,
   },
   agendaItem: {
     borderRadius: Radii.inner,

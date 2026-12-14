@@ -1,5 +1,13 @@
+import { LinearGradient } from 'expo-linear-gradient';
 import { type PropsWithChildren } from 'react';
-import { Pressable, type PressableProps, type StyleProp, StyleSheet, View, type ViewStyle } from 'react-native';
+import {
+  Pressable,
+  type PressableProps,
+  type StyleProp,
+  StyleSheet,
+  View,
+  type ViewStyle,
+} from 'react-native';
 
 import { Radii } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -12,7 +20,7 @@ interface BlueGradientButtonProps extends Omit<PressableProps, 'style'> {
 }
 
 /**
- * Calm monochrome primary button with a minimal gradient sheen and squared-rounded or full-bleed corners.
+ * Soft Sky Blue gradient primary CTA button (#8CCCEB -> #65B2D8 in light, #8CCCEB -> #6CAED0 in dark).
  */
 export function BlueGradientButton({
   children,
@@ -20,46 +28,34 @@ export function BlueGradientButton({
   contentStyle,
   height = 46,
   borderRadius = Radii.button,
+  disabled,
   ...rest
 }: PropsWithChildren<BlueGradientButtonProps>) {
   const theme = useTheme();
 
   return (
     <Pressable
+      disabled={disabled}
       {...rest}
       style={({ pressed }) => [
         styles.button,
         {
           height,
           borderRadius,
-          backgroundColor: theme.primary,
-          borderColor: theme.primaryBottom,
+          backgroundColor: disabled ? theme.disabled : theme.primary,
+          borderColor: disabled ? theme.border : theme.primaryBottom,
         },
-        pressed && styles.pressed,
+        pressed && !disabled && styles.pressed,
         style,
       ]}>
-      <View
-        pointerEvents="none"
-        style={[
-          styles.topSheen,
-          {
-            backgroundColor: theme.primaryTop,
-            borderTopLeftRadius: borderRadius,
-            borderTopRightRadius: borderRadius,
-          },
-        ]}
-      />
-      <View
-        pointerEvents="none"
-        style={[
-          styles.bottomShade,
-          {
-            backgroundColor: theme.primaryBottom,
-            borderBottomLeftRadius: borderRadius,
-            borderBottomRightRadius: borderRadius,
-          },
-        ]}
-      />
+      {!disabled ? (
+        <LinearGradient
+          colors={[theme.buttonGradient[0], theme.buttonGradient[1]]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={[StyleSheet.absoluteFill, { borderRadius }]}
+        />
+      ) : null}
       <View style={[styles.content, contentStyle]}>{children}</View>
     </Pressable>
   );
@@ -73,22 +69,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 14,
   },
-  topSheen: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: '45%',
-    opacity: 0.45,
-  },
-  bottomShade: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    height: '32%',
-    opacity: 0.35,
-  },
   content: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -97,7 +77,7 @@ const styles = StyleSheet.create({
     zIndex: 1,
   },
   pressed: {
-    opacity: 0.85,
+    opacity: 0.9,
     transform: [{ scale: 0.985 }],
   },
 });

@@ -2,9 +2,6 @@ import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -23,15 +20,14 @@ import {
 import { UserAvatar } from '@/components/menu/UserAvatar';
 import { BlueGradientButton } from '@/components/ui/BlueGradientButton';
 import { Icon3D } from '@/components/ui/Icon3D';
-import { FontFamily, IosShadow, Radii, Spacing } from '@/constants/theme';
+import { KeyboardModalShell } from '@/components/ui/KeyboardModalShell';
+import { FontFamily, Radii } from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
 import { useNetwork } from '@/context/NetworkContext';
-import { useKeyboardInset } from '@/hooks/use-keyboard-inset';
 import { useTheme } from '@/hooks/use-theme';
 
 export function EditProfileModal() {
   const theme = useTheme();
-  const keyboardHeight = useKeyboardInset();
   const { isOffline } = useNetwork();
   const { user, activeMenuModal, closeMenuModal, updateProfile } = useAuth();
 
@@ -163,45 +159,36 @@ export function EditProfileModal() {
   };
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={closeMenuModal}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={[
-          styles.backdrop,
-          Platform.OS === 'android' && keyboardHeight > 0
-            ? { paddingBottom: keyboardHeight + Spacing.two }
-            : null,
-        ]}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={closeMenuModal} />
-        <View
-          style={[
-            styles.card,
-            IosShadow,
-            { backgroundColor: theme.cardSolid, borderColor: theme.border },
-          ]}>
-          <View style={styles.header}>
-            <View style={styles.titleRow}>
-              <Icon3D name="user" size="sm" tone="plum" />
-              <Text style={[styles.title, { color: theme.text }]}>Edit Profile</Text>
-            </View>
-            <Pressable
-              onPress={closeMenuModal}
-              style={({ pressed }) => [pressed && styles.pressed]}
-              accessibilityRole="button"
-              accessibilityLabel="Close edit profile">
-              <Icon3D name="close" size="sm" tone="stone" />
-            </Pressable>
+    <>
+      <KeyboardModalShell
+        visible={visible}
+        onClose={closeMenuModal}
+        maxWidth={460}
+        maxHeightRatio={0.9}>
+        <View style={styles.header}>
+          <View style={styles.titleRow}>
+            <Icon3D name="user" size="sm" tone="plum" />
+            <Text style={[styles.title, { color: theme.text }]}>Edit Profile</Text>
           </View>
+          <Pressable
+            onPress={closeMenuModal}
+            style={({ pressed }) => [pressed && styles.pressed]}
+            accessibilityRole="button"
+            accessibilityLabel="Close edit profile">
+            <Icon3D name="close" size="sm" tone="stone" />
+          </Pressable>
+        </View>
 
-          <ScrollView
-            showsVerticalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
-            contentContainerStyle={styles.body}>
+        <ScrollView
+          style={styles.scrollArea}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={styles.body}>
             {/* Profile Photo Picker */}
             <View
               style={[
                 styles.photoBox,
-                { backgroundColor: theme.inputBg, borderColor: theme.border },
+                { backgroundColor: theme.modalInputBg, borderColor: theme.inputBorder },
               ]}>
               <UserAvatar name={name || user.name} photo={profilePhoto} size={64} />
               <View style={styles.photoActionsCol}>
@@ -214,16 +201,16 @@ export function EditProfileModal() {
                       { backgroundColor: theme.primaryBg, borderColor: theme.primary },
                       pressed && styles.pressed,
                     ]}>
-                    <Text style={[styles.photoChipText, { color: theme.primary }]}>Gallery</Text>
+                    <Text style={[styles.photoChipText, { color: theme.deepSlate }]}>Gallery</Text>
                   </Pressable>
                   <Pressable
                     onPress={() => handlePickPhoto('camera')}
                     style={({ pressed }) => [
                       styles.photoChipBtn,
-                      { backgroundColor: theme.backgroundElement, borderColor: theme.border },
+                      { backgroundColor: theme.lightBlue, borderColor: theme.secondaryBorder },
                       pressed && styles.pressed,
                     ]}>
-                    <Text style={[styles.photoChipText, { color: theme.text }]}>Camera</Text>
+                    <Text style={[styles.photoChipText, { color: theme.deepSlate }]}>Camera</Text>
                   </Pressable>
                   {profilePhoto ? (
                     <Pressable
@@ -233,7 +220,7 @@ export function EditProfileModal() {
                         { backgroundColor: theme.dangerBg, borderColor: theme.danger },
                         pressed && styles.pressed,
                       ]}>
-                      <Text style={[styles.photoChipText, { color: theme.danger }]}>Remove</Text>
+                      <Text style={[styles.photoChipText, { color: theme.dangerText }]}>Remove</Text>
                     </Pressable>
                   ) : null}
                 </View>
@@ -243,10 +230,10 @@ export function EditProfileModal() {
             <View
               style={[
                 styles.idBox,
-                { backgroundColor: theme.inputBg, borderColor: theme.border },
+                { backgroundColor: theme.modalInputBg, borderColor: theme.inputBorder },
               ]}>
               <Text style={[styles.idLabel, { color: theme.textSecondary }]}>Account ID</Text>
-              <Text style={[styles.idValue, { color: theme.primary }]} selectable>
+              <Text style={[styles.idValue, { color: theme.deepSlate }]} selectable>
                 {user.userCode}
               </Text>
             </View>
@@ -257,13 +244,13 @@ export function EditProfileModal() {
                 value={name}
                 onChangeText={setName}
                 placeholder="Enter your full name"
-                placeholderTextColor={theme.textSecondary}
+                placeholderTextColor={theme.placeholder}
                 style={[
                   styles.input,
                   {
-                    backgroundColor: theme.inputBg,
+                    backgroundColor: theme.modalInputBg,
                     color: theme.text,
-                    borderColor: theme.border,
+                    borderColor: theme.inputBorder,
                   },
                 ]}
               />
@@ -275,13 +262,13 @@ export function EditProfileModal() {
                 value={shopName}
                 onChangeText={setShopName}
                 placeholder="e.g., City Mart Groceries"
-                placeholderTextColor={theme.textSecondary}
+                placeholderTextColor={theme.placeholder}
                 style={[
                   styles.input,
                   {
-                    backgroundColor: theme.inputBg,
+                    backgroundColor: theme.modalInputBg,
                     color: theme.text,
-                    borderColor: theme.border,
+                    borderColor: theme.inputBorder,
                   },
                 ]}
               />
@@ -296,15 +283,15 @@ export function EditProfileModal() {
                   setError(null);
                 }}
                 placeholder="you@example.com"
-                placeholderTextColor={theme.textSecondary}
+                placeholderTextColor={theme.placeholder}
                 keyboardType="email-address"
                 autoCapitalize="none"
                 style={[
                   styles.input,
                   {
-                    backgroundColor: theme.inputBg,
+                    backgroundColor: theme.modalInputBg,
                     color: theme.text,
-                    borderColor: theme.border,
+                    borderColor: theme.inputBorder,
                   },
                 ]}
               />
@@ -343,7 +330,7 @@ export function EditProfileModal() {
                         onPress={() => setShowCountryPicker(true)}
                         style={[
                           styles.ccBtn,
-                          { backgroundColor: theme.inputBg, borderColor: theme.border },
+                          { backgroundColor: theme.modalInputBg, borderColor: theme.inputBorder },
                         ]}>
                         <Text style={styles.ccFlag}>{getCountryFlag(countryCode)}</Text>
                         <Text style={[styles.ccText, { color: theme.text }]}>{countryCode} ▾</Text>
@@ -355,16 +342,16 @@ export function EditProfileModal() {
                           setError(null);
                         }}
                         placeholder={phoneRule.placeholder}
-                        placeholderTextColor={theme.textSecondary}
+                        placeholderTextColor={theme.placeholder}
                         keyboardType="number-pad"
                         maxLength={phoneRule.maxDigits}
                         style={[
                           styles.input,
                           styles.phoneInput,
                           {
-                            backgroundColor: theme.inputBg,
+                            backgroundColor: theme.modalInputBg,
                             color: theme.text,
-                            borderColor: theme.border,
+                            borderColor: theme.inputBorder,
                           },
                         ]}
                       />
@@ -393,9 +380,8 @@ export function EditProfileModal() {
                 </Text>
               )}
             </BlueGradientButton>
-          </ScrollView>
-        </View>
-      </KeyboardAvoidingView>
+        </ScrollView>
+      </KeyboardModalShell>
 
       <CountryCodeModal
         visible={showCountryPicker}
@@ -407,26 +393,14 @@ export function EditProfileModal() {
         }}
         onClose={() => setShowCountryPicker(false)}
       />
-    </Modal>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.5)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: Spacing.three,
-  },
-  card: {
-    width: '100%',
-    maxWidth: 460,
-    maxHeight: '88%',
-    borderRadius: Radii.modal,
-    borderWidth: 1,
-    padding: Spacing.three,
-    gap: 12,
+  scrollArea: {
+    flexGrow: 0,
+    flexShrink: 1,
   },
   header: {
     flexDirection: 'row',

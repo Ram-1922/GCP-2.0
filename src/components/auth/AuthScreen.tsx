@@ -26,11 +26,11 @@ import { BlueGradientButton } from '@/components/ui/BlueGradientButton';
 import { OtpCodeInput } from '@/components/ui/OtpCodeInput';
 import { PasswordInput } from '@/components/ui/PasswordInput';
 import { ThemeToggleButton } from '@/components/ui/ThemeToggleButton';
-import { FontFamily, Radii, Spacing } from '@/constants/theme';
+import { FontFamily, IosShadow, Radii, Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
-import { useKeyboardInset } from '@/hooks/use-keyboard-inset';
+import { useMeasuredKeyboardAvoidance } from '@/hooks/use-keyboard-inset';
 import { useResponsive } from '@/hooks/use-responsive';
-import { useTheme, useThemeMode } from '@/hooks/use-theme';
+import { useTheme } from '@/hooks/use-theme';
 import {
   loginWithPassword,
   requestForgotPasswordOtp,
@@ -45,16 +45,15 @@ type AuthMode = 'signin' | 'register';
 
 export function AuthScreen() {
   const theme = useTheme();
-  const { isDark } = useThemeMode();
-  const { horizontalPadding } = useResponsive();
+  const { horizontalPadding, cardPadding } = useResponsive();
   const { completeAuth, backendStatus, retryBackendConnection } = useAuth();
   const safeAreaInsets = useSafeAreaInsets();
-  const keyboardHeight = useKeyboardInset();
+  const { keyboardHeight, androidBottomInset, onContainerLayout } = useMeasuredKeyboardAvoidance();
 
   const [authMode, setAuthMode] = useState<AuthMode>('signin');
   const [forgotPasswordFlow, setForgotPasswordFlow] = useState(false);
 
-  // Sign-In fields (Password only unless Forgot Password is tapped)
+  // Sign-In fields
   const [identifier, setIdentifier] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
 
@@ -245,13 +244,13 @@ export function AuthScreen() {
   };
 
   return (
-    <View style={[styles.screen, { backgroundColor: theme.background }]}>
-      <AmbientBackground />
+    <View onLayout={onContainerLayout} style={[styles.screen, { backgroundColor: theme.background }]}>
+      <AmbientBackground variant="auth" />
       <KeyboardAvoidingView
         style={[
           styles.flexContainer,
-          Platform.OS === 'android' && keyboardHeight > 0
-            ? { marginBottom: keyboardHeight }
+          Platform.OS === 'android' && androidBottomInset > 0
+            ? { marginBottom: androidBottomInset }
             : null,
         ]}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -261,63 +260,48 @@ export function AuthScreen() {
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="interactive"
           automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
-          contentContainerStyle={styles.content}>
-          <View
-            style={[
-              styles.heroCard,
-              {
-                backgroundColor: theme.heroSurface,
-                paddingTop: safeAreaInsets.top + Spacing.two,
-                paddingHorizontal: horizontalPadding,
-              },
-            ]}>
+          contentContainerStyle={[
+            styles.content,
+            {
+              paddingTop: safeAreaInsets.top + Spacing.three,
+              paddingBottom:
+                keyboardHeight > 0
+                  ? Spacing.four
+                  : Math.max(safeAreaInsets.bottom + Spacing.four, Spacing.five),
+              paddingHorizontal: horizontalPadding,
+            },
+          ]}>
+          {/* Minimal Clean Brand Header */}
+          <View style={styles.heroHeader}>
             <View style={styles.heroTop}>
-              <View style={[styles.logoFrame, { borderColor: theme.heroGlassPillBorder }]}>
+              <View
+                style={[
+                  styles.logoFrame,
+                  IosShadow,
+                  { borderColor: theme.border },
+                ]}>
                 <Image source={APP_LOGO} style={styles.logoImage} contentFit="contain" />
               </View>
               <View style={styles.heroTextCol}>
-                <View
-                  style={[
-                    styles.heroEyebrowPill,
-                    {
-                      backgroundColor: theme.heroGlassPillBg,
-                      borderColor: theme.heroGlassPillBorder,
-                    },
-                  ]}>
-                  <View style={[styles.heroEyebrowDot, { backgroundColor: theme.heroOnSurface }]} />
-                  <Text style={[styles.heroEyebrow, { color: theme.heroOnSurface }]}>
-                    CLOUD SYNC & COLLABORATION
-                  </Text>
-                </View>
-                <Text style={[styles.heroTitle, { color: theme.heroOnSurface }]}>GCP-2.0</Text>
+                <Text style={[styles.heroTitle, { color: theme.text }]}>GCP-2.0</Text>
+                <Text style={[styles.heroSubtitle, { color: theme.textSecondary }]}>
+                  Smart Grocery & Budget Ledger
+                </Text>
               </View>
               <ThemeToggleButton variant="hero" />
             </View>
-            <View
-              style={[
-                styles.heroDescBox,
-                {
-                  backgroundColor: theme.heroDescBg,
-                  borderColor: theme.heroSurfaceBorder,
-                  borderLeftColor: theme.heroOnSurface,
-                },
-              ]}>
-              <Text style={[styles.heroSub, { color: theme.heroOnSurfaceMuted }]}>
-                Sign in with your password, or create a verified account via Email OTP to sync
-                checklists and collaborate with connected partners.
-              </Text>
-            </View>
+
             {backendStatus === 'connecting' ? (
               <View
                 style={[
                   styles.serverStatusBanner,
                   {
                     backgroundColor: theme.heroGlassPillBg,
-                    borderColor: theme.heroGlassPillBorder,
+                    borderColor: theme.border,
                   },
                 ]}>
-                <ActivityIndicator size="small" color={theme.heroOnSurface} />
-                <Text style={[styles.serverStatusText, { color: theme.heroOnSurface }]}>
+                <ActivityIndicator size="small" color={theme.primary} />
+                <Text style={[styles.serverStatusText, { color: theme.deepSlate }]}>
                   Connecting to server...
                 </Text>
               </View>
@@ -326,313 +310,282 @@ export function AuthScreen() {
                 onPress={retryBackendConnection}
                 style={({ pressed }) => [
                   styles.serverStatusBanner,
-                  styles.serverStatusOffline,
+                  {
+                    backgroundColor: theme.dangerBg,
+                    borderColor: theme.danger,
+                  },
                   pressed && { opacity: 0.8 },
                 ]}>
-                <View style={styles.serverOfflineDot} />
-                <Text style={styles.serverStatusText}>
+                <View style={[styles.serverOfflineDot, { backgroundColor: theme.danger }]} />
+                <Text style={[styles.serverStatusText, { color: theme.dangerText }]}>
                   Server is waking up or unreachable — Tap to retry
                 </Text>
               </Pressable>
             ) : null}
           </View>
 
-        <View
-          style={[
-            styles.card,
-            {
-              backgroundColor: theme.card,
-              paddingHorizontal: horizontalPadding,
-              paddingBottom:
-                keyboardHeight > 0 ? Spacing.four : Math.max(safeAreaInsets.bottom + Spacing.four, Spacing.five),
-            },
-          ]}>
+          {/* Elevated White / Charcoal Slate Form Card */}
           <View
             style={[
-              styles.modeTabs,
+              styles.formCard,
+              IosShadow,
               {
-                backgroundColor: isDark ? theme.inputBg : theme.backgroundElement,
+                backgroundColor: theme.card,
                 borderColor: theme.border,
+                padding: cardPadding + 2,
               },
             ]}>
-            <Pressable
-              onPress={() => {
-                setAuthMode('signin');
-                setForgotPasswordFlow(false);
-                resetMessages();
-              }}
+            <View
               style={[
-                styles.modeTabBtn,
-                authMode === 'signin' && {
-                  backgroundColor: isDark ? theme.backgroundElement : theme.cardSolid,
-                  borderColor: isDark ? 'rgba(255, 255, 255, 0.22)' : theme.primary,
-                  borderWidth: 1,
+                styles.modeTabs,
+                {
+                  backgroundColor: theme.lightBlue,
+                  borderColor: theme.border,
                 },
               ]}>
-              <Text
+              <Pressable
+                onPress={() => {
+                  setAuthMode('signin');
+                  setForgotPasswordFlow(false);
+                  resetMessages();
+                }}
                 style={[
-                  styles.modeTabText,
-                  {
-                    color: authMode === 'signin' ? theme.primary : theme.textSecondary,
-                    fontFamily: authMode === 'signin' ? FontFamily.bold : FontFamily.medium,
+                  styles.modeTabBtn,
+                  authMode === 'signin' && {
+                    backgroundColor: theme.primary,
                   },
                 ]}>
-                Sign In
-              </Text>
-            </Pressable>
-
-            <Pressable
-              onPress={() => {
-                setAuthMode('register');
-                setForgotPasswordFlow(false);
-                resetMessages();
-              }}
-              style={[
-                styles.modeTabBtn,
-                authMode === 'register' && {
-                  backgroundColor: isDark ? theme.backgroundElement : theme.cardSolid,
-                  borderColor: isDark ? 'rgba(255, 255, 255, 0.22)' : theme.secondary,
-                  borderWidth: 1,
-                },
-              ]}>
-              <Text
-                style={[
-                  styles.modeTabText,
-                  {
-                    color: authMode === 'register' ? theme.secondary : theme.textSecondary,
-                    fontFamily: authMode === 'register' ? FontFamily.bold : FontFamily.medium,
-                  },
-                ]}>
-                Create Account
-              </Text>
-            </Pressable>
-          </View>
-
-          {authMode === 'signin' ? (
-            !forgotPasswordFlow ? (
-              <View style={styles.form}>
-                <View style={styles.field}>
-                  <Text style={[styles.label, { color: theme.textSecondary }]}>
-                    Email, User ID (SK-...), or Phone
-                  </Text>
-                  <TextInput
-                    value={identifier}
-                    onChangeText={(v) => {
-                      setIdentifier(v);
-                      resetMessages();
-                    }}
-                    placeholder="you@shop.com or SK-XXXXXX"
-                    placeholderTextColor={theme.textSecondary}
-                    autoCapitalize="none"
-                    style={[
-                      styles.input,
-                      {
-                        backgroundColor: theme.inputBg,
-                        color: theme.text,
-                        borderColor: theme.border,
-                      },
-                    ]}
-                  />
-                </View>
-
-                <View style={styles.field}>
-                  <View style={styles.passwordLabelRow}>
-                    <Text style={[styles.label, { color: theme.textSecondary }]}>Password</Text>
-                    <Pressable
-                      onPress={() => {
-                        setForgotPasswordFlow(true);
-                        setResetEmail(identifier.includes('@') ? identifier.trim() : '');
-                        setResetOtpSent(false);
-                        setResetOtpCode('');
-                        resetMessages();
-                      }}
-                      hitSlop={6}>
-                      <Text style={[styles.forgotLinkText, { color: theme.secondary }]}>
-                        Forgot Password?
-                      </Text>
-                    </Pressable>
-                  </View>
-                  <PasswordInput
-                    value={loginPassword}
-                    onChangeText={(v) => {
-                      setLoginPassword(v);
-                      resetMessages();
-                    }}
-                    placeholder="Enter your password"
-                    onSubmitEditing={handlePasswordSignIn}
-                  />
-                </View>
-
-                {infoMessage ? (
-                  <Text style={[styles.infoText, { color: theme.success }]}>{infoMessage}</Text>
-                ) : null}
-                {error ? (
-                  <Text style={[styles.errorText, { color: theme.danger }]}>{error}</Text>
-                ) : null}
-
-                <BlueGradientButton
-                  disabled={loading}
-                  onPress={handlePasswordSignIn}
-                  height={48}
-                  borderRadius={Radii.button}
-                  style={styles.submitBtnMargin}>
-                  {loading ? (
-                    <ActivityIndicator color={theme.primaryText} />
-                  ) : (
-                    <Text style={[styles.primaryBtnText, { color: theme.primaryText }]}>
-                      Sign In
-                    </Text>
-                  )}
-                </BlueGradientButton>
-              </View>
-            ) : (
-              <View style={styles.form}>
-                <View
+                <Text
                   style={[
-                    styles.verifyHeaderBox,
-                    { backgroundColor: theme.secondaryBg, borderColor: theme.secondaryBorder },
+                    styles.modeTabText,
+                    {
+                      color: authMode === 'signin' ? theme.primaryText : theme.deepSlate,
+                      fontFamily: authMode === 'signin' ? FontFamily.bold : FontFamily.medium,
+                    },
                   ]}>
-                  <Text style={[styles.verifyTitle, { color: theme.secondary }]}>
-                    Forgot Password — Email OTP Recovery
-                  </Text>
-                  <Text style={[styles.verifySub, { color: theme.textSecondary }]}>
-                    Verify your registered email with a 6-digit Email OTP to set a new password.
-                  </Text>
-                </View>
+                  Sign In
+                </Text>
+              </Pressable>
 
-                <View style={styles.field}>
-                  <Text style={[styles.label, { color: theme.textSecondary }]}>
-                    Registered Email Address
-                  </Text>
-                  <TextInput
-                    value={resetEmail}
-                    onChangeText={(v) => {
-                      setResetEmail(v);
-                      setResetOtpSent(false);
-                      resetMessages();
-                    }}
-                    placeholder="you@example.com"
-                    placeholderTextColor={theme.textSecondary}
-                    keyboardType="email-address"
-                    autoCapitalize="none"
-                    style={[
-                      styles.input,
-                      {
-                        backgroundColor: theme.inputBg,
-                        color: theme.text,
-                        borderColor: theme.border,
-                      },
-                    ]}
-                  />
-                </View>
+              <Pressable
+                onPress={() => {
+                  setAuthMode('register');
+                  setForgotPasswordFlow(false);
+                  resetMessages();
+                }}
+                style={[
+                  styles.modeTabBtn,
+                  authMode === 'register' && {
+                    backgroundColor: theme.primary,
+                  },
+                ]}>
+                <Text
+                  style={[
+                    styles.modeTabText,
+                    {
+                      color: authMode === 'register' ? theme.primaryText : theme.deepSlate,
+                      fontFamily: authMode === 'register' ? FontFamily.bold : FontFamily.medium,
+                    },
+                  ]}>
+                  Create Account
+                </Text>
+              </Pressable>
+            </View>
 
-                {resetOtpSent ? (
-                  <>
-                    <View style={styles.field}>
-                      <Text style={[styles.label, { color: theme.textSecondary }]}>
-                        6-Digit Email OTP
-                      </Text>
-                      <OtpCodeInput
-                        value={resetOtpCode}
-                        onChangeText={(v) => {
-                          setResetOtpCode(v);
-                          resetMessages();
-                        }}
-                        editable={!loading}
-                        hasError={Boolean(error)}
-                      />
-                      {resetDevOtp ? (
-                        <Pressable
-                          onPress={() => setResetOtpCode(resetDevOtp)}
-                          style={[
-                            styles.otpBanner,
-                            { backgroundColor: theme.primaryBg, borderColor: theme.primary },
-                          ]}>
-                          <Text style={[styles.otpBannerText, { color: theme.primary }]}>
-                            Test Fallback OTP: {resetDevOtp} (Tap to fill)
-                          </Text>
-                        </Pressable>
-                      ) : null}
-                      {resetPreviewUrl ? (
-                        <Pressable
-                          onPress={() => Linking.openURL(resetPreviewUrl).catch(() => {})}
-                          style={styles.resendLink}>
-                          <Text style={[styles.resendLinkText, { color: theme.secondary }]}>
-                            Open Test Email Preview ↗
-                          </Text>
-                        </Pressable>
-                      ) : null}
-                    </View>
-
-                    <View style={styles.field}>
-                      <Text style={[styles.label, { color: theme.textSecondary }]}>
-                        New Password (min 6 chars)
-                      </Text>
-                      <PasswordInput
-                        value={resetNewPassword}
-                        onChangeText={(v) => {
-                          setResetNewPassword(v);
-                          resetMessages();
-                        }}
-                        placeholder="Enter new password"
-                      />
-                    </View>
-
-                    <View style={styles.field}>
-                      <Text style={[styles.label, { color: theme.textSecondary }]}>
-                        Confirm New Password
-                      </Text>
-                      <PasswordInput
-                        value={resetConfirmPassword}
-                        onChangeText={(v) => {
-                          setResetConfirmPassword(v);
-                          resetMessages();
-                        }}
-                        placeholder="Re-enter new password"
-                      />
-                    </View>
-                  </>
-                ) : null}
-
-                {infoMessage ? (
-                  <Text style={[styles.infoText, { color: theme.success }]}>{infoMessage}</Text>
-                ) : null}
-                {error ? (
-                  <Text style={[styles.errorText, { color: theme.danger }]}>{error}</Text>
-                ) : null}
-
-                {!resetOtpSent ? (
-                  <View style={styles.twoBtnRow}>
-                    <Pressable
-                      disabled={loading}
-                      onPress={() => {
-                        setForgotPasswordFlow(false);
+            {authMode === 'signin' ? (
+              !forgotPasswordFlow ? (
+                <View style={styles.form}>
+                  <View style={styles.field}>
+                    <Text style={[styles.label, { color: theme.textSecondary }]}>
+                      Email, User ID (SK-...), or Phone
+                    </Text>
+                    <TextInput
+                      value={identifier}
+                      onChangeText={(v) => {
+                        setIdentifier(v);
                         resetMessages();
                       }}
+                      placeholder="you@shop.com or SK-XXXXXX"
+                      placeholderTextColor={theme.placeholder}
+                      autoCapitalize="none"
                       style={[
-                        styles.secondaryBtn,
-                        { backgroundColor: theme.backgroundElement, borderColor: theme.border },
-                      ]}>
-                      <Text style={[styles.secondaryBtnText, { color: theme.text }]}>Back</Text>
-                    </Pressable>
-
-                    <BlueGradientButton
-                      disabled={loading}
-                      onPress={handleSendForgotPasswordOtp}
-                      height={48}
-                      borderRadius={Radii.button}
-                      style={styles.primaryBtnFlex}>
-                      {loading ? (
-                        <ActivityIndicator color={theme.primaryText} />
-                      ) : (
-                        <Text style={[styles.primaryBtnText, { color: theme.primaryText }]}>
-                          Send Email OTP
-                        </Text>
-                      )}
-                    </BlueGradientButton>
+                        styles.input,
+                        {
+                          backgroundColor: theme.elevatedSurface,
+                          color: theme.text,
+                          borderColor: theme.inputBorder,
+                        },
+                      ]}
+                    />
                   </View>
-                ) : (
-                  <>
+
+                  <View style={styles.field}>
+                    <View style={styles.passwordLabelRow}>
+                      <Text style={[styles.label, { color: theme.textSecondary }]}>Password</Text>
+                      <Pressable
+                        onPress={() => {
+                          setForgotPasswordFlow(true);
+                          setResetEmail(identifier.includes('@') ? identifier.trim() : '');
+                          setResetOtpSent(false);
+                          setResetOtpCode('');
+                          resetMessages();
+                        }}
+                        hitSlop={6}>
+                        <Text style={[styles.forgotLinkText, { color: theme.deepSlate }]}>
+                          Forgot Password?
+                        </Text>
+                      </Pressable>
+                    </View>
+                    <PasswordInput
+                      value={loginPassword}
+                      onChangeText={(v) => {
+                        setLoginPassword(v);
+                        resetMessages();
+                      }}
+                      placeholder="Enter your password"
+                      onSubmitEditing={handlePasswordSignIn}
+                    />
+                  </View>
+
+                  {infoMessage ? (
+                    <Text style={[styles.infoText, { color: theme.success }]}>{infoMessage}</Text>
+                  ) : null}
+                  {error ? (
+                    <Text style={[styles.errorText, { color: theme.dangerText }]}>{error}</Text>
+                  ) : null}
+
+                  <BlueGradientButton
+                    disabled={loading}
+                    onPress={handlePasswordSignIn}
+                    height={48}
+                    borderRadius={Radii.button}
+                    style={styles.submitBtnMargin}>
+                    {loading ? (
+                      <ActivityIndicator color={theme.primaryText} />
+                    ) : (
+                      <Text style={[styles.primaryBtnText, { color: theme.primaryText }]}>
+                        Sign In
+                      </Text>
+                    )}
+                  </BlueGradientButton>
+                </View>
+              ) : (
+                <View style={styles.form}>
+                  <View
+                    style={[
+                      styles.verifyHeaderBox,
+                      { backgroundColor: theme.secondaryBg, borderColor: theme.secondaryBorder },
+                    ]}>
+                    <Text style={[styles.verifyTitle, { color: theme.deepSlate }]}>
+                      Forgot Password — Email OTP Recovery
+                    </Text>
+                    <Text style={[styles.verifySub, { color: theme.textSecondary }]}>
+                      Verify your registered email with a 6-digit Email OTP to set a new password.
+                    </Text>
+                  </View>
+
+                  <View style={styles.field}>
+                    <Text style={[styles.label, { color: theme.textSecondary }]}>
+                      Registered Email Address
+                    </Text>
+                    <TextInput
+                      value={resetEmail}
+                      onChangeText={(v) => {
+                        setResetEmail(v);
+                        setResetOtpSent(false);
+                        resetMessages();
+                      }}
+                      placeholder="you@example.com"
+                      placeholderTextColor={theme.placeholder}
+                      keyboardType="email-address"
+                      autoCapitalize="none"
+                      style={[
+                        styles.input,
+                        {
+                          backgroundColor: theme.elevatedSurface,
+                          color: theme.text,
+                          borderColor: theme.inputBorder,
+                        },
+                      ]}
+                    />
+                  </View>
+
+                  {resetOtpSent ? (
+                    <>
+                      <View style={styles.field}>
+                        <Text style={[styles.label, { color: theme.textSecondary }]}>
+                          6-Digit Email OTP
+                        </Text>
+                        <OtpCodeInput
+                          value={resetOtpCode}
+                          onChangeText={(v) => {
+                            setResetOtpCode(v);
+                            resetMessages();
+                          }}
+                          editable={!loading}
+                          hasError={Boolean(error)}
+                        />
+                        {resetDevOtp ? (
+                          <Pressable
+                            onPress={() => setResetOtpCode(resetDevOtp)}
+                            style={[
+                              styles.otpBanner,
+                              { backgroundColor: theme.primaryBg, borderColor: theme.primary },
+                            ]}>
+                            <Text style={[styles.otpBannerText, { color: theme.deepSlate }]}>
+                              Test Fallback OTP: {resetDevOtp} (Tap to fill)
+                            </Text>
+                          </Pressable>
+                        ) : null}
+                        {resetPreviewUrl ? (
+                          <Pressable
+                            onPress={() => Linking.openURL(resetPreviewUrl).catch(() => {})}
+                            style={styles.resendLink}>
+                            <Text style={[styles.resendLinkText, { color: theme.deepSlate }]}>
+                              Open Test Email Preview ↗
+                            </Text>
+                          </Pressable>
+                        ) : null}
+                      </View>
+
+                      <View style={styles.field}>
+                        <Text style={[styles.label, { color: theme.textSecondary }]}>
+                          New Password (min 6 chars)
+                        </Text>
+                        <PasswordInput
+                          value={resetNewPassword}
+                          onChangeText={(v) => {
+                            setResetNewPassword(v);
+                            resetMessages();
+                          }}
+                          placeholder="Enter new password"
+                        />
+                      </View>
+
+                      <View style={styles.field}>
+                        <Text style={[styles.label, { color: theme.textSecondary }]}>
+                          Confirm New Password
+                        </Text>
+                        <PasswordInput
+                          value={resetConfirmPassword}
+                          onChangeText={(v) => {
+                            setResetConfirmPassword(v);
+                            resetMessages();
+                          }}
+                          placeholder="Re-enter new password"
+                        />
+                      </View>
+                    </>
+                  ) : null}
+
+                  {infoMessage ? (
+                    <Text style={[styles.infoText, { color: theme.success }]}>{infoMessage}</Text>
+                  ) : null}
+                  {error ? (
+                    <Text style={[styles.errorText, { color: theme.dangerText }]}>{error}</Text>
+                  ) : null}
+
+                  {!resetOtpSent ? (
                     <View style={styles.twoBtnRow}>
                       <Pressable
                         disabled={loading}
@@ -642,16 +595,16 @@ export function AuthScreen() {
                         }}
                         style={[
                           styles.secondaryBtn,
-                          { backgroundColor: theme.backgroundElement, borderColor: theme.border },
+                          { backgroundColor: theme.lightBlue, borderColor: theme.border },
                         ]}>
-                        <Text style={[styles.secondaryBtnText, { color: theme.text }]}>
-                          Cancel
+                        <Text style={[styles.secondaryBtnText, { color: theme.deepSlate }]}>
+                          Back
                         </Text>
                       </Pressable>
 
                       <BlueGradientButton
                         disabled={loading}
-                        onPress={handleResetPassword}
+                        onPress={handleSendForgotPasswordOtp}
                         height={48}
                         borderRadius={Radii.button}
                         style={styles.primaryBtnFlex}>
@@ -659,7 +612,326 @@ export function AuthScreen() {
                           <ActivityIndicator color={theme.primaryText} />
                         ) : (
                           <Text style={[styles.primaryBtnText, { color: theme.primaryText }]}>
-                            Verify & Reset Password
+                            Send Email OTP
+                          </Text>
+                        )}
+                      </BlueGradientButton>
+                    </View>
+                  ) : (
+                    <>
+                      <View style={styles.twoBtnRow}>
+                        <Pressable
+                          disabled={loading}
+                          onPress={() => {
+                            setForgotPasswordFlow(false);
+                            resetMessages();
+                          }}
+                          style={[
+                            styles.secondaryBtn,
+                            { backgroundColor: theme.lightBlue, borderColor: theme.border },
+                          ]}>
+                          <Text style={[styles.secondaryBtnText, { color: theme.deepSlate }]}>
+                            Cancel
+                          </Text>
+                        </Pressable>
+
+                        <BlueGradientButton
+                          disabled={loading}
+                          onPress={handleResetPassword}
+                          height={48}
+                          borderRadius={Radii.button}
+                          style={styles.primaryBtnFlex}>
+                          {loading ? (
+                            <ActivityIndicator color={theme.primaryText} />
+                          ) : (
+                            <Text style={[styles.primaryBtnText, { color: theme.primaryText }]}>
+                              Verify & Reset Password
+                            </Text>
+                          )}
+                        </BlueGradientButton>
+                      </View>
+
+                      <Pressable
+                        disabled={loading}
+                        onPress={handleSendForgotPasswordOtp}
+                        style={styles.resendLink}>
+                        <Text style={[styles.resendLinkText, { color: theme.deepSlate }]}>
+                          Resend Email OTP
+                        </Text>
+                      </Pressable>
+                    </>
+                  )}
+                </View>
+              )
+            ) : (
+              <View style={styles.form}>
+                {!regOtpSent ? (
+                  <>
+                    <View
+                      style={[
+                        styles.compulsoryBadge,
+                        { backgroundColor: theme.secondaryBg, borderColor: theme.secondaryBorder },
+                      ]}>
+                      <Text style={[styles.compulsoryText, { color: theme.deepSlate }]}>
+                        Email OTP verification is required to create your account
+                      </Text>
+                    </View>
+
+                    <View style={styles.field}>
+                      <Text style={[styles.label, { color: theme.textSecondary }]}>Full Name *</Text>
+                      <TextInput
+                        value={name}
+                        onChangeText={(v) => {
+                          setName(v);
+                          resetMessages();
+                        }}
+                        placeholder="Enter your full name"
+                        placeholderTextColor={theme.placeholder}
+                        style={[
+                          styles.input,
+                          {
+                            backgroundColor: theme.elevatedSurface,
+                            color: theme.text,
+                            borderColor: theme.inputBorder,
+                          },
+                        ]}
+                      />
+                    </View>
+
+                    <View style={styles.field}>
+                      <Text style={[styles.label, { color: theme.textSecondary }]}>
+                        Shop Name (Optional)
+                      </Text>
+                      <TextInput
+                        value={shopName}
+                        onChangeText={setShopName}
+                        placeholder="e.g., City Mart Groceries"
+                        placeholderTextColor={theme.placeholder}
+                        style={[
+                          styles.input,
+                          {
+                            backgroundColor: theme.elevatedSurface,
+                            color: theme.text,
+                            borderColor: theme.inputBorder,
+                          },
+                        ]}
+                      />
+                    </View>
+
+                    <View style={styles.field}>
+                      <Text style={[styles.label, { color: theme.textSecondary }]}>
+                        Email Address (Compulsory OTP Verification) *
+                      </Text>
+                      <TextInput
+                        value={email}
+                        onChangeText={(v) => {
+                          setEmail(v);
+                          resetMessages();
+                        }}
+                        placeholder="you@example.com"
+                        placeholderTextColor={theme.placeholder}
+                        keyboardType="email-address"
+                        autoCapitalize="none"
+                        style={[
+                          styles.input,
+                          {
+                            backgroundColor: theme.elevatedSurface,
+                            color: theme.text,
+                            borderColor: theme.inputBorder,
+                          },
+                        ]}
+                      />
+                    </View>
+
+                    <View style={styles.field}>
+                      {(() => {
+                        const phoneRule = getPhoneDigitRule(regCountryCode);
+                        const digitCount = regPhone.length;
+                        const isLengthValid =
+                          digitCount >= phoneRule.minDigits && digitCount <= phoneRule.maxDigits;
+                        return (
+                          <>
+                            <View style={styles.phoneLabelRow}>
+                              <Text style={[styles.label, { color: theme.textSecondary }]}>
+                                Phone Number *
+                              </Text>
+                              <Text
+                                style={[
+                                  styles.digitCountText,
+                                  {
+                                    color:
+                                      digitCount === 0
+                                        ? theme.textSecondary
+                                        : isLengthValid
+                                          ? theme.success
+                                          : theme.warning,
+                                  },
+                                ]}>
+                                {digitCount}/{phoneRule.label}
+                              </Text>
+                            </View>
+                            <View style={styles.phoneRow}>
+                              <Pressable
+                                onPress={() => setShowRegCountryPicker(true)}
+                                style={[
+                                  styles.ccBtn,
+                                  {
+                                    backgroundColor: theme.elevatedSurface,
+                                    borderColor: theme.inputBorder,
+                                  },
+                                ]}>
+                                <Text style={styles.ccFlag}>{getCountryFlag(regCountryCode)}</Text>
+                                <Text style={[styles.ccText, { color: theme.text }]}>
+                                  {regCountryCode} ▾
+                                </Text>
+                              </Pressable>
+                              <TextInput
+                                value={regPhone}
+                                onChangeText={(v) => {
+                                  setRegPhone(sanitizePhoneDigits(v, regCountryCode));
+                                  resetMessages();
+                                }}
+                                placeholder={phoneRule.placeholder}
+                                placeholderTextColor={theme.placeholder}
+                                keyboardType="number-pad"
+                                maxLength={phoneRule.maxDigits}
+                                style={[
+                                  styles.input,
+                                  styles.phoneInput,
+                                  {
+                                    backgroundColor: theme.elevatedSurface,
+                                    color: theme.text,
+                                    borderColor: theme.inputBorder,
+                                  },
+                                ]}
+                              />
+                            </View>
+                          </>
+                        );
+                      })()}
+                    </View>
+
+                    <View style={styles.field}>
+                      <Text style={[styles.label, { color: theme.textSecondary }]}>
+                        Password (min 6 chars) *
+                      </Text>
+                      <PasswordInput
+                        value={regPassword}
+                        onChangeText={(v) => {
+                          setRegPassword(v);
+                          resetMessages();
+                        }}
+                        placeholder="Create a password"
+                      />
+                    </View>
+
+                    {error ? (
+                      <Text style={[styles.errorText, { color: theme.dangerText }]}>{error}</Text>
+                    ) : null}
+
+                    <BlueGradientButton
+                      disabled={loading}
+                      onPress={handleSendRegisterOtp}
+                      height={48}
+                      borderRadius={Radii.button}
+                      style={styles.submitBtnMargin}>
+                      {loading ? (
+                        <ActivityIndicator color={theme.primaryText} />
+                      ) : (
+                        <Text style={[styles.primaryBtnText, { color: theme.primaryText }]}>
+                          Send Email OTP & Continue
+                        </Text>
+                      )}
+                    </BlueGradientButton>
+                  </>
+                ) : (
+                  <>
+                    <View
+                      style={[
+                        styles.verifyHeaderBox,
+                        { backgroundColor: theme.secondaryBg, borderColor: theme.secondaryBorder },
+                      ]}>
+                      <Text style={[styles.verifyTitle, { color: theme.deepSlate }]}>
+                        Verify {email.trim().toLowerCase()}
+                      </Text>
+                      <Text style={[styles.verifySub, { color: theme.textSecondary }]}>
+                        Enter the 6-digit verification OTP sent to your email to create your account
+                        and unique User ID (SK-XXXXXX).
+                      </Text>
+                    </View>
+
+                    <View style={styles.field}>
+                      <Text style={[styles.label, { color: theme.textSecondary }]}>
+                        6-Digit Email OTP
+                      </Text>
+                      <OtpCodeInput
+                        value={regOtpCode}
+                        onChangeText={(v) => {
+                          setRegOtpCode(v);
+                          resetMessages();
+                        }}
+                        editable={!loading}
+                        hasError={Boolean(error)}
+                      />
+                    </View>
+
+                    {regDevOtp ? (
+                      <Pressable
+                        onPress={() => setRegOtpCode(regDevOtp)}
+                        style={[
+                          styles.otpBanner,
+                          { backgroundColor: theme.primaryBg, borderColor: theme.primary },
+                        ]}>
+                        <Text style={[styles.otpBannerText, { color: theme.deepSlate }]}>
+                          Test Fallback OTP: {regDevOtp} (Tap to fill)
+                        </Text>
+                      </Pressable>
+                    ) : null}
+
+                    {regPreviewUrl ? (
+                      <Pressable
+                        onPress={() => Linking.openURL(regPreviewUrl).catch(() => {})}
+                        style={styles.resendLink}>
+                        <Text style={[styles.resendLinkText, { color: theme.deepSlate }]}>
+                          Open Test Email Preview ↗
+                        </Text>
+                      </Pressable>
+                    ) : null}
+
+                    {infoMessage ? (
+                      <Text style={[styles.infoText, { color: theme.success }]}>{infoMessage}</Text>
+                    ) : null}
+                    {error ? (
+                      <Text style={[styles.errorText, { color: theme.dangerText }]}>{error}</Text>
+                    ) : null}
+
+                    <View style={styles.twoBtnRow}>
+                      <Pressable
+                        disabled={loading}
+                        onPress={() => {
+                          setRegOtpSent(false);
+                          resetMessages();
+                        }}
+                        style={[
+                          styles.secondaryBtn,
+                          { backgroundColor: theme.lightBlue, borderColor: theme.border },
+                        ]}>
+                        <Text style={[styles.secondaryBtnText, { color: theme.deepSlate }]}>
+                          Edit Info
+                        </Text>
+                      </Pressable>
+
+                      <BlueGradientButton
+                        disabled={loading}
+                        onPress={handleVerifyRegisterOtp}
+                        height={48}
+                        borderRadius={Radii.button}
+                        style={styles.primaryBtnFlex}>
+                        {loading ? (
+                          <ActivityIndicator color={theme.primaryText} />
+                        ) : (
+                          <Text style={[styles.primaryBtnText, { color: theme.primaryText }]}>
+                            Verify & Create ID
                           </Text>
                         )}
                       </BlueGradientButton>
@@ -667,310 +939,29 @@ export function AuthScreen() {
 
                     <Pressable
                       disabled={loading}
-                      onPress={handleSendForgotPasswordOtp}
+                      onPress={handleSendRegisterOtp}
                       style={styles.resendLink}>
-                      <Text style={[styles.resendLinkText, { color: theme.secondary }]}>
+                      <Text style={[styles.resendLinkText, { color: theme.primary }]}>
                         Resend Email OTP
                       </Text>
                     </Pressable>
                   </>
                 )}
               </View>
-            )
-          ) : (
-            <View style={styles.form}>
-              {!regOtpSent ? (
-                <>
-                  <View
-                    style={[
-                      styles.compulsoryBadge,
-                      { backgroundColor: theme.secondaryBg, borderColor: theme.secondaryBorder },
-                    ]}>
-                    <Text style={[styles.compulsoryText, { color: theme.secondary }]}>
-                      Email OTP verification is required to create your account
-                    </Text>
-                  </View>
+            )}
+          </View>
+        </ScrollView>
 
-                  <View style={styles.field}>
-                    <Text style={[styles.label, { color: theme.textSecondary }]}>Full Name *</Text>
-                    <TextInput
-                      value={name}
-                      onChangeText={(v) => {
-                        setName(v);
-                        resetMessages();
-                      }}
-                      placeholder="Enter your full name"
-                      placeholderTextColor={theme.textSecondary}
-                      style={[
-                        styles.input,
-                        {
-                          backgroundColor: theme.inputBg,
-                          color: theme.text,
-                          borderColor: theme.border,
-                        },
-                      ]}
-                    />
-                  </View>
-
-                  <View style={styles.field}>
-                    <Text style={[styles.label, { color: theme.textSecondary }]}>
-                      Shop Name (Optional)
-                    </Text>
-                    <TextInput
-                      value={shopName}
-                      onChangeText={setShopName}
-                      placeholder="e.g., City Mart Groceries"
-                      placeholderTextColor={theme.textSecondary}
-                      style={[
-                        styles.input,
-                        {
-                          backgroundColor: theme.inputBg,
-                          color: theme.text,
-                          borderColor: theme.border,
-                        },
-                      ]}
-                    />
-                  </View>
-
-                  <View style={styles.field}>
-                    <Text style={[styles.label, { color: theme.textSecondary }]}>
-                      Email Address (Compulsory OTP Verification) *
-                    </Text>
-                    <TextInput
-                      value={email}
-                      onChangeText={(v) => {
-                        setEmail(v);
-                        resetMessages();
-                      }}
-                      placeholder="you@example.com"
-                      placeholderTextColor={theme.textSecondary}
-                      keyboardType="email-address"
-                      autoCapitalize="none"
-                      style={[
-                        styles.input,
-                        {
-                          backgroundColor: theme.inputBg,
-                          color: theme.text,
-                          borderColor: theme.border,
-                        },
-                      ]}
-                    />
-                  </View>
-
-                  <View style={styles.field}>
-                    {(() => {
-                      const phoneRule = getPhoneDigitRule(regCountryCode);
-                      const digitCount = regPhone.length;
-                      const isLengthValid =
-                        digitCount >= phoneRule.minDigits && digitCount <= phoneRule.maxDigits;
-                      return (
-                        <>
-                          <View style={styles.phoneLabelRow}>
-                            <Text style={[styles.label, { color: theme.textSecondary }]}>
-                              Phone Number *
-                            </Text>
-                            <Text
-                              style={[
-                                styles.digitCountText,
-                                {
-                                  color:
-                                    digitCount === 0
-                                      ? theme.textSecondary
-                                      : isLengthValid
-                                        ? theme.success
-                                        : theme.warning,
-                                },
-                              ]}>
-                              {digitCount}/{phoneRule.label}
-                            </Text>
-                          </View>
-                          <View style={styles.phoneRow}>
-                            <Pressable
-                              onPress={() => setShowRegCountryPicker(true)}
-                              style={[
-                                styles.ccBtn,
-                                { backgroundColor: theme.inputBg, borderColor: theme.border },
-                              ]}>
-                              <Text style={styles.ccFlag}>{getCountryFlag(regCountryCode)}</Text>
-                              <Text style={[styles.ccText, { color: theme.text }]}>
-                                {regCountryCode} ▾
-                              </Text>
-                            </Pressable>
-                            <TextInput
-                              value={regPhone}
-                              onChangeText={(v) => {
-                                setRegPhone(sanitizePhoneDigits(v, regCountryCode));
-                                resetMessages();
-                              }}
-                              placeholder={phoneRule.placeholder}
-                              placeholderTextColor={theme.textSecondary}
-                              keyboardType="number-pad"
-                              maxLength={phoneRule.maxDigits}
-                              style={[
-                                styles.input,
-                                styles.phoneInput,
-                                {
-                                  backgroundColor: theme.inputBg,
-                                  color: theme.text,
-                                  borderColor: theme.border,
-                                },
-                              ]}
-                            />
-                          </View>
-                        </>
-                      );
-                    })()}
-                  </View>
-
-                  <View style={styles.field}>
-                    <Text style={[styles.label, { color: theme.textSecondary }]}>
-                      Password (min 6 chars) *
-                    </Text>
-                    <PasswordInput
-                      value={regPassword}
-                      onChangeText={(v) => {
-                        setRegPassword(v);
-                        resetMessages();
-                      }}
-                      placeholder="Create a password"
-                    />
-                  </View>
-
-                  {error ? (
-                    <Text style={[styles.errorText, { color: theme.danger }]}>{error}</Text>
-                  ) : null}
-
-                  <BlueGradientButton
-                    disabled={loading}
-                    onPress={handleSendRegisterOtp}
-                    height={48}
-                    borderRadius={Radii.button}
-                    style={styles.submitBtnMargin}>
-                    {loading ? (
-                      <ActivityIndicator color={theme.primaryText} />
-                    ) : (
-                      <Text style={[styles.primaryBtnText, { color: theme.primaryText }]}>
-                        Send Email OTP & Continue
-                      </Text>
-                    )}
-                  </BlueGradientButton>
-                </>
-              ) : (
-                <>
-                  <View
-                    style={[
-                      styles.verifyHeaderBox,
-                      { backgroundColor: theme.secondaryBg, borderColor: theme.secondaryBorder },
-                    ]}>
-                    <Text style={[styles.verifyTitle, { color: theme.secondary }]}>
-                      Verify {email.trim().toLowerCase()}
-                    </Text>
-                    <Text style={[styles.verifySub, { color: theme.textSecondary }]}>
-                      Enter the 6-digit verification OTP sent to your email to create your account
-                      and unique User ID (SK-XXXXXX).
-                    </Text>
-                  </View>
-
-                  <View style={styles.field}>
-                    <Text style={[styles.label, { color: theme.textSecondary }]}>
-                      6-Digit Email OTP
-                    </Text>
-                    <OtpCodeInput
-                      value={regOtpCode}
-                      onChangeText={(v) => {
-                        setRegOtpCode(v);
-                        resetMessages();
-                      }}
-                      editable={!loading}
-                      hasError={Boolean(error)}
-                    />
-                  </View>
-
-                  {regDevOtp ? (
-                    <Pressable
-                      onPress={() => setRegOtpCode(regDevOtp)}
-                      style={[
-                        styles.otpBanner,
-                        { backgroundColor: theme.primaryBg, borderColor: theme.primary },
-                      ]}>
-                      <Text style={[styles.otpBannerText, { color: theme.primary }]}>
-                        Test Fallback OTP: {regDevOtp} (Tap to fill)
-                      </Text>
-                    </Pressable>
-                  ) : null}
-
-                  {regPreviewUrl ? (
-                    <Pressable
-                      onPress={() => Linking.openURL(regPreviewUrl).catch(() => {})}
-                      style={styles.resendLink}>
-                      <Text style={[styles.resendLinkText, { color: theme.secondary }]}>
-                        Open Test Email Preview ↗
-                      </Text>
-                    </Pressable>
-                  ) : null}
-
-                  {infoMessage ? (
-                    <Text style={[styles.infoText, { color: theme.success }]}>{infoMessage}</Text>
-                  ) : null}
-                  {error ? (
-                    <Text style={[styles.errorText, { color: theme.danger }]}>{error}</Text>
-                  ) : null}
-
-                  <View style={styles.twoBtnRow}>
-                    <Pressable
-                      disabled={loading}
-                      onPress={() => {
-                        setRegOtpSent(false);
-                        resetMessages();
-                      }}
-                      style={[
-                        styles.secondaryBtn,
-                        { backgroundColor: theme.backgroundElement, borderColor: theme.border },
-                      ]}>
-                      <Text style={[styles.secondaryBtnText, { color: theme.text }]}>Edit Info</Text>
-                    </Pressable>
-
-                    <BlueGradientButton
-                      disabled={loading}
-                      onPress={handleVerifyRegisterOtp}
-                      height={48}
-                      borderRadius={Radii.button}
-                      style={styles.primaryBtnFlex}>
-                      {loading ? (
-                        <ActivityIndicator color={theme.primaryText} />
-                      ) : (
-                        <Text style={[styles.primaryBtnText, { color: theme.primaryText }]}>
-                          Verify & Create ID
-                        </Text>
-                      )}
-                    </BlueGradientButton>
-                  </View>
-
-                  <Pressable
-                    disabled={loading}
-                    onPress={handleSendRegisterOtp}
-                    style={styles.resendLink}>
-                    <Text style={[styles.resendLinkText, { color: theme.secondary }]}>
-                      Resend Email OTP
-                    </Text>
-                  </Pressable>
-                </>
-              )}
-            </View>
-          )}
-        </View>
-      </ScrollView>
-
-      <CountryCodeModal
-        visible={showRegCountryPicker}
-        selectedCode={regCountryCode}
-        onSelect={(nextCode) => {
-          setRegCountryCode(nextCode);
-          setRegPhone((prev) => sanitizePhoneDigits(prev, nextCode));
-          resetMessages();
-        }}
-        onClose={() => setShowRegCountryPicker(false)}
-      />
+        <CountryCodeModal
+          visible={showRegCountryPicker}
+          selectedCode={regCountryCode}
+          onSelect={(nextCode) => {
+            setRegCountryCode(nextCode);
+            setRegPhone((prev) => sanitizePhoneDigits(prev, nextCode));
+            resetMessages();
+          }}
+          onClose={() => setShowRegCountryPicker(false)}
+        />
       </KeyboardAvoidingView>
     </View>
   );
@@ -991,27 +982,24 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     justifyContent: 'flex-start',
     width: '100%',
+    gap: 16,
   },
-  heroCard: {
+  heroHeader: {
     width: '100%',
-    paddingBottom: Spacing.three,
-    borderRadius: 0,
-    borderWidth: 0,
     gap: 10,
   },
   heroTop: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 11,
+    gap: 12,
   },
   logoFrame: {
-    width: 50,
-    height: 50,
-    borderRadius: 11,
+    width: 52,
+    height: 52,
+    borderRadius: 15,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.55)',
     backgroundColor: '#FFFFFF',
-    padding: 4,
+    padding: 5,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
@@ -1023,76 +1011,41 @@ const styles = StyleSheet.create({
   heroTextCol: {
     flex: 1,
     alignItems: 'flex-start',
-    gap: 4,
-  },
-  heroEyebrowPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-    borderWidth: 1,
-  },
-  heroEyebrowDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-  },
-  heroEyebrow: {
-    fontFamily: FontFamily.bold,
-    fontSize: 9.5,
-    letterSpacing: 0.7,
+    gap: 2,
   },
   heroTitle: {
     fontFamily: FontFamily.extrabold,
-    fontSize: 24,
+    fontSize: 23,
     letterSpacing: -0.5,
   },
-  heroDescBox: {
-    borderRadius: Radii.inner,
-    borderWidth: 1,
-    borderLeftWidth: 3,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-  },
-  heroSub: {
+  heroSubtitle: {
     fontFamily: FontFamily.medium,
     fontSize: 12.5,
-    lineHeight: 18,
   },
   serverStatusBanner: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
     paddingHorizontal: 12,
-    paddingVertical: 8,
+    paddingVertical: 9,
     borderRadius: Radii.inner,
     borderWidth: 1,
-  },
-  serverStatusOffline: {
-    backgroundColor: 'rgba(127, 29, 29, 0.65)',
-    borderColor: 'rgba(252, 165, 165, 0.5)',
   },
   serverOfflineDot: {
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: '#FCA5A5',
   },
   serverStatusText: {
     flex: 1,
     fontFamily: FontFamily.semibold,
     fontSize: 12,
-    color: '#F8FAFC',
   },
-  card: {
+  formCard: {
     width: '100%',
-    flexGrow: 1,
-    borderRadius: 0,
-    borderWidth: 0,
-    paddingTop: Spacing.three + 4,
-    gap: 14,
+    borderRadius: 20,
+    borderWidth: 1,
+    gap: 16,
   },
   modeTabs: {
     flexDirection: 'row',
@@ -1117,7 +1070,7 @@ const styles = StyleSheet.create({
   compulsoryBadge: {
     borderRadius: Radii.inner,
     borderWidth: 1,
-    paddingHorizontal: 11,
+    paddingHorizontal: 12,
     paddingVertical: 8,
   },
   compulsoryText: {

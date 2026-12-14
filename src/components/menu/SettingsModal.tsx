@@ -18,13 +18,13 @@ const THEME_OPTIONS: readonly {
   },
   {
     value: 'light',
-    label: 'Light (White & Black)',
-    description: 'Crisp white surfaces with obsidian black accents',
+    label: 'Light (Sky Blue × Mist × Sage)',
+    description: 'Cloud mist surfaces with white cards, soft sky blue & sage accents',
   },
   {
     value: 'dark',
-    label: 'Dark (Black & White)',
-    description: 'Deep black surfaces with crisp white accents',
+    label: 'Dark (Deep Slate)',
+    description: 'Deep slate night surfaces with soft sky blue & sage accents',
   },
 ];
 
@@ -39,7 +39,7 @@ export function SettingsModal() {
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={closeMenuModal}>
-      <View style={styles.backdrop}>
+      <View style={[styles.backdrop, { backgroundColor: theme.modalBackdrop }]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={closeMenuModal} />
         <View
           style={[
@@ -64,8 +64,8 @@ export function SettingsModal() {
           <View style={styles.section}>
             <View style={styles.sectionHeader}>
               <Text style={[styles.sectionTitle, { color: theme.text }]}>Appearance</Text>
-              <View style={[styles.modePill, { backgroundColor: theme.primaryBg }]}>
-                <Text style={[styles.modePillText, { color: theme.text }]}>
+              <View style={[styles.modePill, { backgroundColor: theme.lightBlue }]}>
+                <Text style={[styles.modePillText, { color: theme.deepSlate }]}>
                   Active: {resolvedTheme === 'dark' ? 'Dark' : 'Light'}
                 </Text>
               </View>
@@ -81,7 +81,7 @@ export function SettingsModal() {
                     style={({ pressed }) => [
                       styles.optionRow,
                       {
-                        backgroundColor: selected ? theme.primary : theme.inputBg,
+                        backgroundColor: selected ? theme.backgroundSelected : theme.modalInputBg,
                         borderColor: selected ? theme.primary : theme.border,
                       },
                       pressed && styles.pressed,
@@ -89,23 +89,10 @@ export function SettingsModal() {
                     accessibilityRole="radio"
                     accessibilityState={{ selected }}>
                     <View style={styles.optionTextCol}>
-                      <Text
-                        style={[
-                          styles.optionLabel,
-                          { color: selected ? theme.primaryText : theme.text },
-                        ]}>
+                      <Text style={[styles.optionLabel, { color: theme.text }]}>
                         {option.label}
                       </Text>
-                      <Text
-                        style={[
-                          styles.optionDesc,
-                          {
-                            color: selected
-                              ? theme.primaryText
-                              : theme.textSecondary,
-                            opacity: selected ? 0.82 : 1,
-                          },
-                        ]}>
+                      <Text style={[styles.optionDesc, { color: theme.textSecondary }]}>
                         {option.description}
                       </Text>
                     </View>
@@ -114,14 +101,14 @@ export function SettingsModal() {
                       style={[
                         styles.radioOuter,
                         {
-                          borderColor: selected ? theme.primaryText : theme.border,
+                          borderColor: selected ? theme.primary : theme.border,
                         },
                       ]}>
                       {selected ? (
                         <View
                           style={[
                             styles.radioInner,
-                            { backgroundColor: theme.primaryText },
+                            { backgroundColor: theme.primary },
                           ]}
                         />
                       ) : null}
@@ -140,7 +127,6 @@ export function SettingsModal() {
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.54)',
     justifyContent: 'center',
     alignItems: 'center',
     padding: Spacing.three,

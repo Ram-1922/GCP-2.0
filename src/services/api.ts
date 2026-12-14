@@ -4,8 +4,8 @@ import { Platform } from 'react-native';
 
 import {
   Checklist,
-  ChecklistAccessMode,
-  ConnectionPermissions,
+  ChecklistMemberPermissions,
+  ConnectedMemberRecord,
   ConnectionRecord,
   ConnectionStatus,
   PaymentEntry,
@@ -91,7 +91,7 @@ export function getActiveApiBaseUrl(): string {
 }
 
 export async function measureBackendHealth(
-  timeoutMs = 5000
+  timeoutMs = 8000
 ): Promise<{ ok: boolean; latencyMs: number }> {
   const startedAt = Date.now();
   try {
@@ -108,20 +108,146 @@ export async function measureBackendHealth(
     // Fall through to probing candidates
   }
 
-  const discovered = await probeHealthyBaseUrl(activeBaseUrl, Math.min(timeoutMs, 4000));
+  const discovered = await probeHealthyBaseUrl(activeBaseUrl, Math.min(timeoutMs, 4500));
   const latencyMs = Date.now() - startedAt;
   return { ok: Boolean(discovered), latencyMs };
 }
 
-export async function checkBackendHealth(timeoutMs = 5000): Promise<boolean> {
+export interface InternetQualityResult {
+  internetReachable: boolean;
+  latencyMs: number;
+  isLow: boolean;
+  backendOk: boolean;
+}
+
+const LOW_INTERNET_RTT_MS = 2200;
+const WARM_CONFIRM_TRIGGER_MS = 1500;
+
+async function probeEndpointRtt(
+  url: string,
+  timeoutMs: number,
+  noCors = false
+): Promise<{ ok: boolean; latencyMs: number }> {
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+  const startedAt = Date.now();
+  const separator = url.includes('?') ? '&' : '?';
+  const cacheBustedUrl = `${url}${separator}_t=${startedAt}`;
+
+  try {
+    const response = await fetch(cacheBustedUrl, {
+      method: 'GET',
+      cache: 'no-store',
+      mode: noCors ? 'no-cors' : undefined,
+      signal: controller?.signal,
+    });
+    const latencyMs = Date.now() - startedAt;
+    if (noCors || response.ok || response.status === 204 || response.status === 200) {
+      return { ok: true, latencyMs };
+    }
+    return { ok: false, latencyMs };
+  } catch {
+    return { ok: false, latencyMs: Date.now() - startedAt };
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+async function probeAnyPublicEndpoint(
+  timeoutMs: number
+): Promise<{ ok: boolean; latencyMs: number; url: string | null }> {
+  if (Platform.OS === 'web') {
+    const webUrl = 'https://connectivitycheck.gstatic.com/generate_204';
+    const r = await probeEndpointRtt(webUrl, timeoutMs, true);
+    return { ok: r.ok, latencyMs: r.latencyMs, url: r.ok ? webUrl : null };
+  }
+
+  const primaryUrl = 'https://connectivitycheck.gstatic.com/generate_204';
+  const primary = await probeEndpointRtt(primaryUrl, Math.min(timeoutMs, 4500));
+  if (primary.ok) {
+    return { ok: true, latencyMs: primary.latencyMs, url: primaryUrl };
+  }
+
+  const fallbackUrls = [
+    'https://cp.cloudflare.com/generate_204',
+    'https://clients3.google.com/generate_204',
+  ];
+  const fallbackResults = await Promise.all(
+    fallbackUrls.map(async (u) => ({
+      url: u,
+      ...(await probeEndpointRtt(u, Math.min(timeoutMs, 4500))),
+    }))
+  );
+  const passing = fallbackResults
+    .filter((r) => r.ok)
+    .sort((a, b) => a.latencyMs - b.latencyMs)[0];
+
+  if (passing) {
+    return { ok: true, latencyMs: passing.latencyMs, url: passing.url };
+  }
+  return { ok: false, latencyMs: timeoutMs, url: null };
+}
+
+/**
+ * Accurately verifies real internet reachability & RTT independently of Vercel/MongoDB cold starts.
+ * Uses a warm 2nd confirmation probe when the 1st probe is slow so initial DNS/TLS handshakes
+ * do not falsely trigger "Low internet connection".
+ */
+export async function measureInternetQuality(
+  timeoutMs = 5000
+): Promise<InternetQualityResult> {
+  const publicProbe = await probeAnyPublicEndpoint(timeoutMs);
+
+  if (publicProbe.ok) {
+    let effectiveLatency = publicProbe.latencyMs;
+
+    if (effectiveLatency >= WARM_CONFIRM_TRIGGER_MS && publicProbe.url) {
+      const warmProbe = await probeEndpointRtt(
+        publicProbe.url,
+        4500,
+        Platform.OS === 'web'
+      );
+      if (warmProbe.ok) {
+        effectiveLatency = warmProbe.latencyMs;
+      }
+    }
+
+    return {
+      internetReachable: true,
+      latencyMs: effectiveLatency,
+      isLow: effectiveLatency >= LOW_INTERNET_RTT_MS,
+      backendOk: true,
+    };
+  }
+
+  // Fallback to backend /api/health (handles local/LAN dev servers or restricted networks)
+  const backendHealth = await measureBackendHealth(Math.min(timeoutMs, 5500));
+  if (backendHealth.ok) {
+    return {
+      internetReachable: true,
+      latencyMs: backendHealth.latencyMs,
+      isLow: backendHealth.latencyMs >= LOW_INTERNET_RTT_MS * 1.5,
+      backendOk: true,
+    };
+  }
+
+  return {
+    internetReachable: false,
+    latencyMs: backendHealth.latencyMs,
+    isLow: false,
+    backendOk: false,
+  };
+}
+
+export async function checkBackendHealth(timeoutMs = 8000): Promise<boolean> {
   const result = await measureBackendHealth(timeoutMs);
   return result.ok;
 }
 
-export async function ensureBackendConnected(maxWaitMs = 9000): Promise<boolean> {
+export async function ensureBackendConnected(maxWaitMs = 10000): Promise<boolean> {
   const deadline = Date.now() + maxWaitMs;
   while (Date.now() < deadline) {
-    const ok = await checkBackendHealth(Math.min(4500, Math.max(1500, deadline - Date.now())));
+    const ok = await checkBackendHealth(Math.min(6000, Math.max(2000, deadline - Date.now())));
     if (ok) return true;
     const remaining = deadline - Date.now();
     if (remaining <= 400) break;
@@ -407,34 +533,28 @@ export async function confirmEmailVerificationOtp(payload: {
   return request('POST', '/api/auth/verify-email-otp', { data: payload });
 }
 
-// --- Connection Endpoints ---
+// --- Connection Endpoints (ID-only contacts list) ---
 
 export async function fetchConnections(): Promise<{
   incoming: ConnectionRecord[];
   outgoing: ConnectionRecord[];
-  accessibleWorkspaces: ConnectionRecord[];
+  connectedMembers: ConnectedMemberRecord[];
 }> {
   return request('GET', '/api/connections');
 }
 
 export async function sendConnectionInvite(payload: {
   connectorCode: string;
-  connectorEmail: string;
-}): Promise<{ connection: ConnectionRecord }> {
+}): Promise<{ connection: ConnectionRecord; autoApproved?: boolean }> {
   return request('POST', '/api/connections/invite', { data: payload });
 }
 
-export async function configureConnection(
+export async function respondToConnectionInvite(
   connectionId: string,
-  payload: {
-    status?: ConnectionStatus;
-    checklistAccessMode?: ChecklistAccessMode;
-    allowedChecklistIds?: string[];
-    permissions?: ConnectionPermissions;
-  }
+  status: ConnectionStatus
 ): Promise<{ connection: ConnectionRecord }> {
-  return request('PATCH', `/api/connections/${encodeURIComponent(connectionId)}/configure`, {
-    data: payload,
+  return request('PATCH', `/api/connections/${encodeURIComponent(connectionId)}/respond`, {
+    data: { status },
   });
 }
 
@@ -442,15 +562,12 @@ export async function deleteConnection(connectionId: string): Promise<{ ok: bool
   return request('DELETE', `/api/connections/${encodeURIComponent(connectionId)}`);
 }
 
-// --- Checklist Endpoints ---
+// --- Checklist & Group Endpoints ---
 
-export async function fetchWorkspaceChecklists(workspaceOwnerId?: string | null): Promise<{
+export async function fetchChecklists(): Promise<{
   checklists: Checklist[];
-  permissions: ConnectionPermissions;
 }> {
-  return request('GET', '/api/checklists', {
-    params: workspaceOwnerId ? { workspaceOwnerId } : undefined,
-  });
+  return request('GET', '/api/checklists');
 }
 
 export async function bulkSyncOwnChecklists(
@@ -460,7 +577,6 @@ export async function bulkSyncOwnChecklists(
 }
 
 export async function apiCreateChecklist(payload: {
-  workspaceOwnerId?: string | null;
   id: string;
   title: string;
   initialPayment: number;
@@ -475,8 +591,9 @@ export async function apiCreateChecklist(payload: {
 export async function apiUpdateChecklist(
   checklistId: string,
   payload: {
-    workspaceOwnerId?: string | null;
+    ownerId?: string | null;
     title?: string;
+    budget?: number;
     paymentMethod?: PaymentMethod;
     isCompleted?: boolean;
     completedAt?: number | null;
@@ -485,23 +602,18 @@ export async function apiUpdateChecklist(
 ): Promise<{ checklist: Checklist }> {
   return request('PATCH', `/api/checklists/${encodeURIComponent(checklistId)}`, {
     data: payload,
-    params: payload.workspaceOwnerId ? { workspaceOwnerId: payload.workspaceOwnerId } : undefined,
+    params: payload.ownerId ? { ownerId: payload.ownerId } : undefined,
   });
 }
 
-export async function apiDeleteChecklist(
-  checklistId: string,
-  workspaceOwnerId?: string | null
-): Promise<{ ok: boolean }> {
-  return request('DELETE', `/api/checklists/${encodeURIComponent(checklistId)}`, {
-    params: workspaceOwnerId ? { workspaceOwnerId } : undefined,
-  });
+export async function apiDeleteChecklist(checklistId: string): Promise<{ ok: boolean }> {
+  return request('DELETE', `/api/checklists/${encodeURIComponent(checklistId)}`);
 }
 
 export async function apiAddPayment(
   checklistId: string,
   payload: {
-    workspaceOwnerId?: string | null;
+    ownerId?: string | null;
     id: string;
     amount: number;
     paymentMethod: PaymentMethod;
@@ -511,14 +623,14 @@ export async function apiAddPayment(
 ): Promise<{ checklist: Checklist }> {
   return request('POST', `/api/checklists/${encodeURIComponent(checklistId)}/payments`, {
     data: payload,
-    params: payload.workspaceOwnerId ? { workspaceOwnerId: payload.workspaceOwnerId } : undefined,
+    params: payload.ownerId ? { ownerId: payload.ownerId } : undefined,
   });
 }
 
 export async function apiAddItem(
   checklistId: string,
   payload: {
-    workspaceOwnerId?: string | null;
+    ownerId?: string | null;
     id: string;
     name: string;
     quantity: number;
@@ -530,7 +642,7 @@ export async function apiAddItem(
 ): Promise<{ checklist: Checklist }> {
   return request('POST', `/api/checklists/${encodeURIComponent(checklistId)}/items`, {
     data: payload,
-    params: payload.workspaceOwnerId ? { workspaceOwnerId: payload.workspaceOwnerId } : undefined,
+    params: payload.ownerId ? { ownerId: payload.ownerId } : undefined,
   });
 }
 
@@ -538,7 +650,7 @@ export async function apiUpdateItem(
   checklistId: string,
   itemId: string,
   payload: {
-    workspaceOwnerId?: string | null;
+    ownerId?: string | null;
     name?: string;
     quantity?: number;
     weight?: string | null;
@@ -555,7 +667,7 @@ export async function apiUpdateItem(
     `/api/checklists/${encodeURIComponent(checklistId)}/items/${encodeURIComponent(itemId)}`,
     {
       data: payload,
-      params: payload.workspaceOwnerId ? { workspaceOwnerId: payload.workspaceOwnerId } : undefined,
+      params: payload.ownerId ? { ownerId: payload.ownerId } : undefined,
     }
   );
 }
@@ -563,13 +675,51 @@ export async function apiUpdateItem(
 export async function apiDeleteItem(
   checklistId: string,
   itemId: string,
-  workspaceOwnerId?: string | null
+  ownerId?: string | null
 ): Promise<{ checklist: Checklist }> {
   return request(
     'DELETE',
     `/api/checklists/${encodeURIComponent(checklistId)}/items/${encodeURIComponent(itemId)}`,
     {
-      params: workspaceOwnerId ? { workspaceOwnerId: workspaceOwnerId } : undefined,
+      params: ownerId ? { ownerId } : undefined,
     }
+  );
+}
+
+export async function apiAddChecklistMember(
+  checklistId: string,
+  payload: {
+    memberUserId: string;
+    permissions: ChecklistMemberPermissions;
+  }
+): Promise<{ checklist: Checklist }> {
+  return request('POST', `/api/checklists/${encodeURIComponent(checklistId)}/members`, {
+    data: payload,
+  });
+}
+
+export async function apiUpdateChecklistMember(
+  checklistId: string,
+  memberUserId: string,
+  payload: {
+    permissions: ChecklistMemberPermissions;
+  }
+): Promise<{ checklist: Checklist }> {
+  return request(
+    'PATCH',
+    `/api/checklists/${encodeURIComponent(checklistId)}/members/${encodeURIComponent(memberUserId)}`,
+    {
+      data: payload,
+    }
+  );
+}
+
+export async function apiRemoveChecklistMember(
+  checklistId: string,
+  memberUserId: string
+): Promise<{ checklist: Checklist }> {
+  return request(
+    'DELETE',
+    `/api/checklists/${encodeURIComponent(checklistId)}/members/${encodeURIComponent(memberUserId)}`
   );
 }

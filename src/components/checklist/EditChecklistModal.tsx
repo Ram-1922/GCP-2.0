@@ -1,8 +1,5 @@
 import { useEffect, useState } from 'react';
 import {
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -13,9 +10,9 @@ import {
 
 import { BlueGradientButton } from '@/components/ui/BlueGradientButton';
 import { Icon3D } from '@/components/ui/Icon3D';
+import { KeyboardModalShell } from '@/components/ui/KeyboardModalShell';
 import { PaymentModeSelector } from '@/components/ui/PaymentModeBadge';
-import { FontFamily, IosShadow, Radii, Spacing } from '@/constants/theme';
-import { useKeyboardInset } from '@/hooks/use-keyboard-inset';
+import { FontFamily, Radii, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { Checklist, PaymentMethod } from '@/types/checklist';
 
@@ -34,7 +31,6 @@ interface EditChecklistModalProps {
 
 export function EditChecklistModal({ checklist, onClose, onSave }: EditChecklistModalProps) {
   const theme = useTheme();
-  const keyboardHeight = useKeyboardInset();
   const [title, setTitle] = useState('');
   const [budgetText, setBudgetText] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash');
@@ -74,25 +70,13 @@ export function EditChecklistModal({ checklist, onClose, onSave }: EditChecklist
   };
 
   return (
-    <Modal visible={Boolean(checklist)} transparent animationType="fade" onRequestClose={onClose}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={[
-          styles.backdrop,
-          Platform.OS === 'android' && keyboardHeight > 0 ? { paddingBottom: keyboardHeight } : null,
-        ]}>
-        <View style={styles.backdropDismiss}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
-          <View
-            style={[
-              styles.card,
-              IosShadow,
-              {
-                backgroundColor: theme.cardSolid,
-                borderColor: theme.border,
-              },
-            ]}>
-            <View style={styles.headerRow}>
+    <KeyboardModalShell
+      visible={Boolean(checklist)}
+      onClose={onClose}
+      maxWidth={410}
+      maxHeightRatio={0.9}
+      cardStyle={styles.cardOverride}>
+      <View style={styles.headerRow}>
               <View style={styles.titleRow}>
                 <Icon3D name="edit" size="sm" tone="slate" />
                 <Text style={[styles.title, { color: theme.text }]}>Edit Checklist Details</Text>
@@ -117,13 +101,13 @@ export function EditChecklistModal({ checklist, onClose, onSave }: EditChecklist
                     if (error) setError(null);
                   }}
                   placeholder="e.g., Weekly Groceries"
-                  placeholderTextColor={theme.textSecondary}
+                  placeholderTextColor={theme.placeholder}
                   style={[
                     styles.input,
                     {
-                      backgroundColor: theme.inputBg,
+                      backgroundColor: theme.modalInputBg,
                       color: theme.text,
-                      borderColor: theme.border,
+                      borderColor: theme.inputBorder,
                     },
                   ]}
                   accessibilityLabel="Edit checklist name"
@@ -139,14 +123,14 @@ export function EditChecklistModal({ checklist, onClose, onSave }: EditChecklist
                     if (error) setError(null);
                   }}
                   placeholder="e.g., 1000"
-                  placeholderTextColor={theme.textSecondary}
+                  placeholderTextColor={theme.placeholder}
                   keyboardType="decimal-pad"
                   style={[
                     styles.input,
                     {
-                      backgroundColor: theme.inputBg,
+                      backgroundColor: theme.modalInputBg,
                       color: theme.text,
-                      borderColor: theme.border,
+                      borderColor: theme.inputBorder,
                     },
                   ]}
                   accessibilityLabel="Edit overall budget"
@@ -165,10 +149,10 @@ export function EditChecklistModal({ checklist, onClose, onSave }: EditChecklist
                   onPress={onClose}
                   style={({ pressed }) => [
                     styles.button,
-                    { backgroundColor: theme.backgroundElement },
+                    { backgroundColor: theme.lightBlue },
                     pressed && styles.pressed,
                   ]}>
-                  <Text style={[styles.buttonText, { color: theme.text }]}>Cancel</Text>
+                  <Text style={[styles.buttonText, { color: theme.deepSlate }]}>Cancel</Text>
                 </Pressable>
 
                 <BlueGradientButton
@@ -179,31 +163,13 @@ export function EditChecklistModal({ checklist, onClose, onSave }: EditChecklist
                   <Text style={[styles.buttonText, { color: theme.primaryText }]}>Save Details</Text>
                 </BlueGradientButton>
               </View>
-            </ScrollView>
-          </View>
-        </View>
-      </KeyboardAvoidingView>
-    </Modal>
+      </ScrollView>
+    </KeyboardModalShell>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.45)',
-  },
-  backdropDismiss: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: Spacing.four,
-  },
-  card: {
-    width: '100%',
-    maxWidth: 410,
-    maxHeight: '88%',
-    borderRadius: Radii.modal,
-    borderWidth: 1,
+  cardOverride: {
     padding: Spacing.four,
     gap: 14,
   },

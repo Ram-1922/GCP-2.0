@@ -19,22 +19,6 @@ const connectionSchema = new mongoose.Schema(
       enum: ['pending', 'approved', 'rejected'],
       default: 'pending',
     },
-    checklistAccessMode: {
-      type: String,
-      enum: ['all', 'specific'],
-      default: 'all',
-    },
-    allowedChecklistIds: {
-      type: [String],
-      default: [],
-    },
-    permissions: {
-      canDoAll: { type: Boolean, default: false },
-      canCreateChecklist: { type: Boolean, default: false },
-      canAddItems: { type: Boolean, default: false },
-      canPurchase: { type: Boolean, default: true },
-      canViewHistory: { type: Boolean, default: false },
-    },
   },
   {
     timestamps: true,

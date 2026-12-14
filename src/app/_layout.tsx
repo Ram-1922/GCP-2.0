@@ -44,9 +44,11 @@ function RootShell() {
     [bannerVisible, insets]
   );
 
+  const statusBarStyle = bannerVisible ? 'light' : isDark ? 'light' : 'dark';
+
   return (
     <ThemeProvider value={isDark ? DarkTheme : DefaultTheme}>
-      <StatusBar style={bannerVisible ? 'light' : isDark ? 'dark' : 'light'} />
+      <StatusBar style={statusBarStyle} />
       <View style={[styles.root, { backgroundColor: theme.background }]}>
         {isAuthLoaded ? (
           <>

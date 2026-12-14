@@ -2,12 +2,25 @@ import { Router } from 'express';
 import mongoose from 'mongoose';
 
 import { requireAuth } from '../middleware/auth.js';
-import { ChecklistModel, serializeChecklist } from '../models/Checklist.js';
+import {
+  ChecklistModel,
+  normalizeMemberPermissions,
+  serializeChecklist,
+} from '../models/Checklist.js';
 import { Connection } from '../models/Connection.js';
 import { User } from '../models/User.js';
 
 const router = Router();
 router.use(requireAuth);
+
+const FULL_CHECKLIST_PERMISSIONS = {
+  canDoAll: true,
+  canAddItems: true,
+  canPurchase: true,
+  canAddPayment: true,
+  canFinish: true,
+  canViewHistory: true,
+};
 
 function toActorSnapshot(user) {
   if (!user) return null;
@@ -16,6 +29,27 @@ function toActorSnapshot(user) {
     userCode: user.userCode || '',
     name: user.name || 'User',
     shopName: user.shopName || '',
+  };
+}
+
+function resolveChecklistAccess(doc, reqUser) {
+  if (!doc || !reqUser) return null;
+  const selfId = String(reqUser._id);
+  if (String(doc.ownerId) === selfId) {
+    return {
+      isCreator: true,
+      permissions: FULL_CHECKLIST_PERMISSIONS,
+    };
+  }
+
+  const members = Array.isArray(doc.members) ? doc.members : [];
+  const member = members.find((m) => m && String(m.userId) === selfId);
+  if (!member) return null;
+
+  const normalized = normalizeMemberPermissions(member.permissions);
+  return {
+    isCreator: false,
+    permissions: normalized,
   };
 }
 
@@ -39,6 +73,11 @@ async function enrichChecklistsWithActors(docs) {
     for (const item of list.items || []) {
       if (item?.addedBy?.id && mongoose.isValidObjectId(item.addedBy.id)) {
         idSet.add(String(item.addedBy.id));
+      }
+    }
+    for (const m of list.members || []) {
+      if (m?.userId && mongoose.isValidObjectId(m.userId)) {
+        idSet.add(String(m.userId));
       }
     }
   }
@@ -86,11 +125,22 @@ async function enrichChecklistsWithActors(docs) {
       ...item,
       addedBy: resolveActor(item.addedBy),
     }));
+    const members = (list.members || []).map((m) => {
+      const live = userMap.get(String(m.userId));
+      return {
+        ...m,
+        userCode: live?.userCode ?? m.userCode ?? '',
+        name: live?.name ?? m.name ?? 'User',
+        shopName: live?.shopName ?? m.shopName ?? '',
+        profilePhoto: live ? live.profilePhoto : (m.profilePhoto ?? null),
+      };
+    });
     return {
       ...list,
       createdBy,
       payments,
       items,
+      members,
     };
   });
 }
@@ -100,86 +150,38 @@ async function enrichChecklistWithActors(doc) {
   return enriched ?? null;
 }
 
-async function resolveWorkspaceAccess(reqUser, requestedOwnerId) {
-  const selfId = String(reqUser._id);
-  const targetOwnerId = requestedOwnerId ? String(requestedOwnerId) : selfId;
-
-  if (targetOwnerId === selfId) {
-    return {
-      isOwner: true,
-      ownerId: reqUser._id,
-      checklistAccessMode: 'all',
-      allowedChecklistIds: [],
-      permissions: {
-        canDoAll: true,
-        canCreateChecklist: true,
-        canAddItems: true,
-        canPurchase: true,
-        canViewHistory: true,
-      },
-    };
-  }
-
-  if (!mongoose.isValidObjectId(targetOwnerId)) {
-    return null;
-  }
-
-  const connection = await Connection.findOne({
-    requesterId: reqUser._id,
-    recipientId: targetOwnerId,
-    status: 'approved',
-  }).lean();
-
-  if (!connection) {
-    return null;
-  }
-
-  const perms = connection.permissions || {};
-  const canDoAll = Boolean(perms.canDoAll);
-
-  return {
-    isOwner: false,
-    ownerId: connection.recipientId,
-    checklistAccessMode: connection.checklistAccessMode || 'all',
-    allowedChecklistIds: Array.isArray(connection.allowedChecklistIds)
-      ? connection.allowedChecklistIds
-      : [],
-    permissions: {
-      canDoAll,
-      canCreateChecklist: canDoAll || Boolean(perms.canCreateChecklist),
-      canAddItems: canDoAll || Boolean(perms.canAddItems),
-      canPurchase: canDoAll || perms.canPurchase !== false,
-      canViewHistory: Boolean(perms.canViewHistory),
-    },
+async function findAccessibleChecklistDoc(clientId, userId, preferredOwnerId = null) {
+  const query = {
+    clientId: String(clientId),
+    $or: [{ ownerId: userId }, { 'members.userId': userId }],
   };
-}
-
-function canAccessChecklist(access, clientId) {
-  if (access.isOwner || access.checklistAccessMode === 'all') return true;
-  return access.allowedChecklistIds.includes(String(clientId));
+  if (preferredOwnerId && mongoose.isValidObjectId(preferredOwnerId)) {
+    query.ownerId = preferredOwnerId;
+  }
+  return ChecklistModel.findOne(query);
 }
 
 router.get('/', async (req, res) => {
   try {
-    const access = await resolveWorkspaceAccess(req.user, req.query.workspaceOwnerId);
-    if (!access) {
-      return res.status(403).json({ error: 'You do not have access to this workspace.' });
-    }
+    const docs = await ChecklistModel.find({
+      $or: [{ ownerId: req.user._id }, { 'members.userId': req.user._id }],
+    })
+      .sort({ createdAt: -1 })
+      .lean();
 
-    const query = { ownerId: access.ownerId };
-    if (!access.isOwner && access.checklistAccessMode === 'specific') {
-      query.clientId = { $in: access.allowedChecklistIds };
-    }
-    if (!access.isOwner && !access.permissions.canViewHistory) {
-      query.isCompleted = false;
-    }
+    const visibleDocs = docs.filter((doc) => {
+      const access = resolveChecklistAccess(doc, req.user);
+      if (!access) return false;
+      if (doc.isCompleted && !access.isCreator && !access.permissions.canViewHistory) {
+        return false;
+      }
+      return true;
+    });
 
-    const docs = await ChecklistModel.find(query).sort({ createdAt: -1 }).lean();
-    const lists = await enrichChecklistsWithActors(docs);
+    const lists = await enrichChecklistsWithActors(visibleDocs);
 
     return res.json({
       checklists: lists,
-      permissions: access.permissions,
     });
   } catch (err) {
     console.error('list checklists error:', err);
@@ -208,6 +210,8 @@ router.post('/bulk-sync', async (req, res) => {
       for (const raw of validIncoming) {
         const clientId = String(raw.id);
         if (existingSet.has(clientId) || seenBatchIds.has(clientId)) continue;
+        // Never re-insert another owner's shared checklist under the current user
+        if (raw.ownerId && String(raw.ownerId) !== String(req.user._id)) continue;
         seenBatchIds.add(clientId);
 
         const actor = toActorSnapshot(req.user);
@@ -225,6 +229,7 @@ router.post('/bulk-sync', async (req, res) => {
                 addedBy: p?.addedBy?.id ? p.addedBy : actor,
               }))
             : [],
+          members: [],
           createdAt: Number(raw.createdAt || Date.now()),
           completedAt: typeof raw.completedAt === 'number' ? raw.completedAt : null,
           isCompleted: Boolean(raw.isCompleted),
@@ -243,13 +248,14 @@ router.post('/bulk-sync', async (req, res) => {
 
       if (toInsert.length > 0) {
         await ChecklistModel.insertMany(toInsert, { ordered: false }).catch((err) => {
-          // Ignore duplicate key races on concurrent syncs
           if (err?.code !== 11000) throw err;
         });
       }
     }
 
-    const docs = await ChecklistModel.find({ ownerId: req.user._id })
+    const docs = await ChecklistModel.find({
+      $or: [{ ownerId: req.user._id }, { 'members.userId': req.user._id }],
+    })
       .sort({ createdAt: -1 })
       .lean();
     return res.json({ checklists: await enrichChecklistsWithActors(docs) });
@@ -261,20 +267,12 @@ router.post('/bulk-sync', async (req, res) => {
 
 router.post('/', async (req, res) => {
   try {
-    const access = await resolveWorkspaceAccess(req.user, req.body.workspaceOwnerId);
-    if (!access) {
-      return res.status(403).json({ error: 'Workspace access denied.' });
-    }
-    if (!access.isOwner && !access.permissions.canDoAll && !access.permissions.canCreateChecklist) {
-      return res.status(403).json({
-        error: 'Permission denied: you are not allowed to create checklists in this workspace.',
-      });
-    }
-
     const actor = toActorSnapshot(req.user);
-    const clientId = String(req.body.id || `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
+    const clientId = String(
+      req.body.id || `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+    );
 
-    const existing = await ChecklistModel.findOne({ ownerId: access.ownerId, clientId });
+    const existing = await ChecklistModel.findOne({ ownerId: req.user._id, clientId });
     if (existing) {
       return res.status(200).json({ checklist: await enrichChecklistWithActors(existing) });
     }
@@ -283,7 +281,7 @@ router.post('/', async (req, res) => {
     const rawItems = Array.isArray(req.body.items) ? req.body.items : [];
 
     const doc = await ChecklistModel.create({
-      ownerId: access.ownerId,
+      ownerId: req.user._id,
       createdBy: actor,
       clientId,
       title: String(req.body.title || 'Store Checklist').trim(),
@@ -294,6 +292,7 @@ router.post('/', async (req, res) => {
         ...p,
         addedBy: actor,
       })),
+      members: [],
       createdAt: Number(req.body.createdAt || Date.now()),
       completedAt: null,
       isCompleted: false,
@@ -302,13 +301,6 @@ router.post('/', async (req, res) => {
         addedBy: actor,
       })),
     });
-
-    if (!access.isOwner && access.checklistAccessMode === 'specific') {
-      await Connection.updateOne(
-        { requesterId: req.user._id, recipientId: access.ownerId, status: 'approved' },
-        { $addToSet: { allowedChecklistIds: clientId } }
-      );
-    }
 
     return res.status(201).json({ checklist: await enrichChecklistWithActors(doc) });
   } catch (err) {
@@ -319,29 +311,46 @@ router.post('/', async (req, res) => {
 
 router.patch('/:id', async (req, res) => {
   try {
-    const workspaceOwnerId = req.query.workspaceOwnerId || req.body.workspaceOwnerId;
-    const access = await resolveWorkspaceAccess(req.user, workspaceOwnerId);
-    if (!access || !canAccessChecklist(access, req.params.id)) {
+    const doc = await findAccessibleChecklistDoc(
+      req.params.id,
+      req.user._id,
+      req.query.ownerId || req.body?.ownerId
+    );
+    if (!doc) {
+      return res.status(404).json({ error: 'Checklist not found or access denied.' });
+    }
+
+    const access = resolveChecklistAccess(doc, req.user);
+    if (!access) {
       return res.status(403).json({ error: 'Access to this checklist is denied.' });
     }
 
-    const doc = await ChecklistModel.findOne({
-      ownerId: access.ownerId,
-      clientId: req.params.id,
-    });
-    if (!doc) {
-      return res.status(404).json({ error: 'Checklist not found.' });
+    const hasDetailsUpdate =
+      req.body.title !== undefined ||
+      req.body.paymentMethod !== undefined ||
+      req.body.budget !== undefined;
+    const hasCompletionUpdate =
+      req.body.isCompleted !== undefined || req.body.categoryInBillTotals !== undefined;
+
+    if (
+      hasDetailsUpdate &&
+      !access.isCreator &&
+      !access.permissions.canDoAll &&
+      !access.permissions.canAddPayment
+    ) {
+      return res.status(403).json({
+        error: 'Permission denied: you cannot edit details of this checklist.',
+      });
     }
 
-    const canEditList =
-      access.isOwner ||
-      access.permissions.canDoAll ||
-      access.permissions.canCreateChecklist ||
-      access.permissions.canAddItems;
-
-    if (!canEditList) {
+    if (
+      hasCompletionUpdate &&
+      !access.isCreator &&
+      !access.permissions.canDoAll &&
+      !access.permissions.canFinish
+    ) {
       return res.status(403).json({
-        error: 'Permission denied: you cannot edit checklist details.',
+        error: 'Permission denied: you cannot finish or reopen this checklist.',
       });
     }
 
@@ -350,6 +359,9 @@ router.patch('/:id', async (req, res) => {
     }
     if (req.body.paymentMethod === 'cash' || req.body.paymentMethod === 'gpay') {
       doc.paymentMethod = req.body.paymentMethod;
+    }
+    if (typeof req.body.budget === 'number' && Number.isFinite(req.body.budget) && req.body.budget >= 0) {
+      doc.budget = Math.round(req.body.budget * 100) / 100;
     }
     if (typeof req.body.isCompleted === 'boolean') {
       doc.isCompleted = req.body.isCompleted;
@@ -378,16 +390,15 @@ router.patch('/:id', async (req, res) => {
 
 router.delete('/:id', async (req, res) => {
   try {
-    const workspaceOwnerId = req.query.workspaceOwnerId || req.body?.workspaceOwnerId;
-    const access = await resolveWorkspaceAccess(req.user, workspaceOwnerId);
-    if (!access || !canAccessChecklist(access, req.params.id)) {
-      return res.status(403).json({ error: 'Access denied.' });
-    }
-    if (!access.isOwner && !access.permissions.canDoAll && !access.permissions.canCreateChecklist) {
-      return res.status(403).json({ error: 'Permission denied: cannot delete checklist.' });
+    const doc = await ChecklistModel.findOne({
+      ownerId: req.user._id,
+      clientId: req.params.id,
+    });
+    if (!doc) {
+      return res.status(403).json({ error: 'Only the checklist creator can delete this checklist.' });
     }
 
-    await ChecklistModel.deleteOne({ ownerId: access.ownerId, clientId: req.params.id });
+    await ChecklistModel.deleteOne({ _id: doc._id });
     return res.json({ ok: true });
   } catch (err) {
     console.error('delete checklist error:', err);
@@ -395,22 +406,143 @@ router.delete('/:id', async (req, res) => {
   }
 });
 
-router.post('/:id/payments', async (req, res) => {
+// --- Checklist Group Member Routes (Creator manages members from Connections list) ---
+
+router.post('/:id/members', async (req, res) => {
   try {
-    const access = await resolveWorkspaceAccess(
-      req.user,
-      req.query.workspaceOwnerId || req.body.workspaceOwnerId
-    );
-    if (!access || !canAccessChecklist(access, req.params.id)) {
-      return res.status(403).json({ error: 'Access denied.' });
-    }
-    if (!access.isOwner && !access.permissions.canDoAll && !access.permissions.canCreateChecklist) {
-      return res.status(403).json({ error: 'Permission denied: cannot add budget payments.' });
+    const doc = await ChecklistModel.findOne({
+      ownerId: req.user._id,
+      clientId: req.params.id,
+    });
+    if (!doc) {
+      return res.status(403).json({ error: 'Only the checklist creator can add group members.' });
     }
 
-    const doc = await ChecklistModel.findOne({ ownerId: access.ownerId, clientId: req.params.id });
+    const memberUserId = String(req.body.memberUserId || '').trim();
+    if (!mongoose.isValidObjectId(memberUserId)) {
+      return res.status(400).json({ error: 'Invalid member user ID.' });
+    }
+    if (memberUserId === String(req.user._id)) {
+      return res.status(400).json({ error: 'You are already the creator of this checklist.' });
+    }
+
+    const approvedConnection = await Connection.findOne({
+      status: 'approved',
+      $or: [
+        { requesterId: req.user._id, recipientId: memberUserId },
+        { requesterId: memberUserId, recipientId: req.user._id },
+      ],
+    })
+      .select('_id')
+      .lean();
+
+    if (!approvedConnection) {
+      return res.status(403).json({
+        error: 'You can only add users who are in your Connections list.',
+      });
+    }
+
+    const memberUser = await User.findById(memberUserId)
+      .select('userCode name shopName profilePhoto')
+      .lean();
+    if (!memberUser) {
+      return res.status(404).json({ error: 'Connected user not found.' });
+    }
+
+    const permissions = normalizeMemberPermissions(req.body.permissions);
+    const existingIdx = doc.members.findIndex((m) => String(m.userId) === memberUserId);
+
+    const memberPayload = {
+      userId: memberUser._id,
+      userCode: memberUser.userCode || '',
+      name: memberUser.name || 'User',
+      shopName: memberUser.shopName || '',
+      profilePhoto: memberUser.profilePhoto ?? null,
+      permissions,
+      addedAt: Date.now(),
+    };
+
+    if (existingIdx !== -1) {
+      doc.members[existingIdx].permissions = permissions;
+      doc.members[existingIdx].userCode = memberPayload.userCode;
+      doc.members[existingIdx].name = memberPayload.name;
+      doc.members[existingIdx].shopName = memberPayload.shopName;
+      doc.members[existingIdx].profilePhoto = memberPayload.profilePhoto;
+    } else {
+      doc.members.push(memberPayload);
+    }
+
+    await doc.save();
+    return res.json({ checklist: await enrichChecklistWithActors(doc) });
+  } catch (err) {
+    console.error('add checklist member error:', err);
+    return res.status(500).json({ error: 'Failed to add member to checklist.' });
+  }
+});
+
+router.patch('/:id/members/:memberUserId', async (req, res) => {
+  try {
+    const doc = await ChecklistModel.findOne({
+      ownerId: req.user._id,
+      clientId: req.params.id,
+    });
+    if (!doc) {
+      return res.status(403).json({ error: 'Only the checklist creator can update member permissions.' });
+    }
+
+    const targetId = String(req.params.memberUserId || '').trim();
+    const member = doc.members.find((m) => String(m.userId) === targetId);
+    if (!member) {
+      return res.status(404).json({ error: 'Member not found in this checklist group.' });
+    }
+
+    member.permissions = normalizeMemberPermissions(req.body.permissions);
+    await doc.save();
+    return res.json({ checklist: await enrichChecklistWithActors(doc) });
+  } catch (err) {
+    console.error('update member permissions error:', err);
+    return res.status(500).json({ error: 'Failed to update member permissions.' });
+  }
+});
+
+router.delete('/:id/members/:memberUserId', async (req, res) => {
+  try {
+    const doc = await findAccessibleChecklistDoc(req.params.id, req.user._id);
     if (!doc) {
       return res.status(404).json({ error: 'Checklist not found.' });
+    }
+
+    const targetId = String(req.params.memberUserId || '').trim();
+    const isCreator = String(doc.ownerId) === String(req.user._id);
+    const isSelfLeave = targetId === String(req.user._id);
+
+    if (!isCreator && !isSelfLeave) {
+      return res.status(403).json({ error: 'Only the checklist creator can remove members.' });
+    }
+
+    doc.members = doc.members.filter((m) => String(m.userId) !== targetId);
+    await doc.save();
+    return res.json({ checklist: await enrichChecklistWithActors(doc) });
+  } catch (err) {
+    console.error('remove checklist member error:', err);
+    return res.status(500).json({ error: 'Failed to remove member from checklist.' });
+  }
+});
+
+router.post('/:id/payments', async (req, res) => {
+  try {
+    const doc = await findAccessibleChecklistDoc(
+      req.params.id,
+      req.user._id,
+      req.query.ownerId || req.body?.ownerId
+    );
+    if (!doc) {
+      return res.status(404).json({ error: 'Checklist not found.' });
+    }
+
+    const access = resolveChecklistAccess(doc, req.user);
+    if (!access || (!access.isCreator && !access.permissions.canDoAll && !access.permissions.canAddPayment)) {
+      return res.status(403).json({ error: 'Permission denied: cannot add budget payments.' });
     }
 
     const amount = Number(req.body.amount || 0);
@@ -444,29 +576,30 @@ router.post('/:id/payments', async (req, res) => {
 
 router.post('/:id/items', async (req, res) => {
   try {
-    const access = await resolveWorkspaceAccess(
-      req.user,
-      req.query.workspaceOwnerId || req.body.workspaceOwnerId
+    const doc = await findAccessibleChecklistDoc(
+      req.params.id,
+      req.user._id,
+      req.query.ownerId || req.body?.ownerId
     );
-    if (!access || !canAccessChecklist(access, req.params.id)) {
-      return res.status(403).json({ error: 'Access denied.' });
-    }
-    if (!access.isOwner && !access.permissions.canDoAll && !access.permissions.canAddItems) {
-      return res.status(403).json({
-        error: 'Permission denied: you can only purchase items and cannot add new items.',
-      });
-    }
-
-    const doc = await ChecklistModel.findOne({ ownerId: access.ownerId, clientId: req.params.id });
     if (!doc) {
       return res.status(404).json({ error: 'Checklist not found.' });
+    }
+
+    const access = resolveChecklistAccess(doc, req.user);
+    if (!access || (!access.isCreator && !access.permissions.canDoAll && !access.permissions.canAddItems)) {
+      return res.status(403).json({
+        error: 'Permission denied: you do not have permission to add items to this checklist.',
+      });
     }
 
     const newItem = {
       id: String(req.body.id || `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`),
       name: String(req.body.name || '').trim(),
       quantity: Math.max(1, Number(req.body.quantity || 1)),
-      weight: typeof req.body.weight === 'string' && req.body.weight.trim() ? req.body.weight.trim() : null,
+      weight:
+        typeof req.body.weight === 'string' && req.body.weight.trim()
+          ? req.body.weight.trim()
+          : null,
       weightKg: typeof req.body.weightKg === 'number' ? req.body.weightKg : null,
       category: typeof req.body.category === 'string' ? req.body.category.trim() : '',
       isPurchased: false,
@@ -495,17 +628,18 @@ router.post('/:id/items', async (req, res) => {
 
 router.patch('/:id/items/:itemId', async (req, res) => {
   try {
-    const access = await resolveWorkspaceAccess(
-      req.user,
-      req.query.workspaceOwnerId || req.body.workspaceOwnerId
+    const doc = await findAccessibleChecklistDoc(
+      req.params.id,
+      req.user._id,
+      req.query.ownerId || req.body?.ownerId
     );
-    if (!access || !canAccessChecklist(access, req.params.id)) {
-      return res.status(403).json({ error: 'Access denied.' });
-    }
-
-    const doc = await ChecklistModel.findOne({ ownerId: access.ownerId, clientId: req.params.id });
     if (!doc) {
       return res.status(404).json({ error: 'Checklist not found.' });
+    }
+
+    const access = resolveChecklistAccess(doc, req.user);
+    if (!access) {
+      return res.status(403).json({ error: 'Access denied.' });
     }
 
     const item = doc.items.find((i) => i.id === req.params.itemId);
@@ -525,15 +659,20 @@ router.patch('/:id/items/:itemId', async (req, res) => {
       req.body.price !== undefined ||
       req.body.inBill !== undefined;
 
-    if (isItemStructureEdit && !access.isOwner && !access.permissions.canDoAll && !access.permissions.canAddItems) {
+    if (
+      isItemStructureEdit &&
+      !access.isCreator &&
+      !access.permissions.canDoAll &&
+      !access.permissions.canAddItems
+    ) {
       return res.status(403).json({
-        error: 'Permission denied: you cannot edit items or quantities in this workspace.',
+        error: 'Permission denied: you cannot edit items or quantities in this checklist.',
       });
     }
 
     if (
       isPurchaseEdit &&
-      !access.isOwner &&
+      !access.isCreator &&
       !access.permissions.canDoAll &&
       !access.permissions.canPurchase
     ) {
@@ -588,22 +727,20 @@ router.patch('/:id/items/:itemId', async (req, res) => {
 
 router.delete('/:id/items/:itemId', async (req, res) => {
   try {
-    const access = await resolveWorkspaceAccess(
-      req.user,
-      req.query.workspaceOwnerId || req.body?.workspaceOwnerId
+    const doc = await findAccessibleChecklistDoc(
+      req.params.id,
+      req.user._id,
+      req.query.ownerId || req.body?.ownerId
     );
-    if (!access || !canAccessChecklist(access, req.params.id)) {
-      return res.status(403).json({ error: 'Access denied.' });
-    }
-    if (!access.isOwner && !access.permissions.canDoAll && !access.permissions.canAddItems) {
-      return res.status(403).json({
-        error: 'Permission denied: you cannot delete items in this workspace.',
-      });
-    }
-
-    const doc = await ChecklistModel.findOne({ ownerId: access.ownerId, clientId: req.params.id });
     if (!doc) {
       return res.status(404).json({ error: 'Checklist not found.' });
+    }
+
+    const access = resolveChecklistAccess(doc, req.user);
+    if (!access || (!access.isCreator && !access.permissions.canDoAll && !access.permissions.canAddItems)) {
+      return res.status(403).json({
+        error: 'Permission denied: you cannot delete items in this checklist.',
+      });
     }
 
     doc.items = doc.items.filter((i) => i.id !== req.params.itemId);

@@ -10,6 +10,41 @@ const actorSchema = new mongoose.Schema(
   { _id: false }
 );
 
+const checklistMemberPermissionsSchema = new mongoose.Schema(
+  {
+    canDoAll: { type: Boolean, default: false },
+    canAddItems: { type: Boolean, default: true },
+    canPurchase: { type: Boolean, default: true },
+    canAddPayment: { type: Boolean, default: false },
+    canFinish: { type: Boolean, default: false },
+    canViewHistory: { type: Boolean, default: true },
+  },
+  { _id: false }
+);
+
+const checklistMemberSchema = new mongoose.Schema(
+  {
+    userId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      required: true,
+    },
+    userCode: { type: String, default: '' },
+    name: { type: String, default: 'User' },
+    shopName: { type: String, default: '' },
+    profilePhoto: { type: String, default: null },
+    permissions: {
+      type: checklistMemberPermissionsSchema,
+      default: () => ({}),
+    },
+    addedAt: {
+      type: Number,
+      default: () => Date.now(),
+    },
+  },
+  { _id: false }
+);
+
 const paymentEntrySchema = new mongoose.Schema(
   {
     id: { type: String, required: true },
@@ -78,6 +113,10 @@ const checklistSchema = new mongoose.Schema(
       type: [paymentEntrySchema],
       default: [],
     },
+    members: {
+      type: [checklistMemberSchema],
+      default: [],
+    },
     createdAt: {
       type: Number,
       required: true,
@@ -107,6 +146,20 @@ const checklistSchema = new mongoose.Schema(
 
 checklistSchema.index({ ownerId: 1, clientId: 1 }, { unique: true });
 checklistSchema.index({ ownerId: 1, createdAt: -1 });
+checklistSchema.index({ 'members.userId': 1, createdAt: -1 });
+
+export function normalizeMemberPermissions(raw) {
+  const perms = raw && typeof raw === 'object' ? raw : {};
+  const canDoAll = Boolean(perms.canDoAll);
+  return {
+    canDoAll,
+    canAddItems: canDoAll ? true : perms.canAddItems !== false,
+    canPurchase: canDoAll ? true : perms.canPurchase !== false,
+    canAddPayment: canDoAll ? true : Boolean(perms.canAddPayment),
+    canFinish: canDoAll ? true : Boolean(perms.canFinish),
+    canViewHistory: canDoAll ? true : perms.canViewHistory !== false,
+  };
+}
 
 export function serializeChecklist(doc) {
   if (!doc) return null;
@@ -126,6 +179,20 @@ export function serializeChecklist(doc) {
     }
   }
 
+  const members = Array.isArray(plain.members)
+    ? plain.members
+        .filter((m) => m && m.userId)
+        .map((m) => ({
+          userId: String(m.userId),
+          userCode: m.userCode || '',
+          name: m.name || 'User',
+          shopName: m.shopName || '',
+          profilePhoto: m.profilePhoto ?? null,
+          permissions: normalizeMemberPermissions(m.permissions),
+          addedAt: typeof m.addedAt === 'number' ? m.addedAt : Date.now(),
+        }))
+    : [];
+
   return {
     id: plain.clientId,
     ownerId: String(plain.ownerId),
@@ -135,6 +202,7 @@ export function serializeChecklist(doc) {
     budget: plain.budget,
     paymentMethod: plain.paymentMethod,
     payments: Array.isArray(plain.payments) ? plain.payments : [],
+    members,
     createdAt: plain.createdAt,
     completedAt: plain.completedAt ?? null,
     isCompleted: Boolean(plain.isCompleted),

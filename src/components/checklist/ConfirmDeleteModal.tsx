@@ -1,6 +1,6 @@
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { FontFamily, Radii, Spacing } from '@/constants/theme';
+import { FontFamily, IosShadow, Radii, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
 interface ConfirmDeleteModalProps {
@@ -26,11 +26,14 @@ export function ConfirmDeleteModal({
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose}>
+      <Pressable
+        style={[styles.backdrop, { backgroundColor: theme.modalBackdrop }]}
+        onPress={onClose}>
         <Pressable
           onPress={(e) => e.stopPropagation()}
           style={[
             styles.card,
+            IosShadow,
             {
               backgroundColor: theme.cardSolid,
               borderColor: theme.border,
@@ -44,10 +47,10 @@ export function ConfirmDeleteModal({
               onPress={onClose}
               style={({ pressed }) => [
                 styles.button,
-                { backgroundColor: theme.backgroundElement },
+                { backgroundColor: theme.lightBlue },
                 pressed && styles.pressed,
               ]}>
-              <Text style={[styles.buttonText, { color: theme.text }]}>Cancel</Text>
+              <Text style={[styles.buttonText, { color: theme.deepSlate }]}>Cancel</Text>
             </Pressable>
 
             <Pressable
@@ -57,10 +60,10 @@ export function ConfirmDeleteModal({
               }}
               style={({ pressed }) => [
                 styles.button,
-                { backgroundColor: theme.danger },
+                { backgroundColor: theme.dangerBtnBg },
                 pressed && styles.pressed,
               ]}>
-              <Text style={[styles.buttonText, { color: theme.primaryText }]}>{confirmLabel}</Text>
+              <Text style={[styles.buttonText, { color: '#FFFFFF' }]}>{confirmLabel}</Text>
             </Pressable>
           </View>
         </Pressable>
@@ -72,7 +75,6 @@ export function ConfirmDeleteModal({
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.45)',
     justifyContent: 'center',
     alignItems: 'center',
     padding: Spacing.four,

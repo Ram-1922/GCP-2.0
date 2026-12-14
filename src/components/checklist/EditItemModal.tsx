@@ -1,8 +1,5 @@
 import { useEffect, useState } from 'react';
 import {
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -13,9 +10,9 @@ import {
 
 import { BlueGradientButton } from '@/components/ui/BlueGradientButton';
 import { Icon3D } from '@/components/ui/Icon3D';
-import { FontFamily, IosShadow, Radii, Spacing } from '@/constants/theme';
-import { useKeyboardInset } from '@/hooks/use-keyboard-inset';
-import { useTheme } from '@/hooks/use-theme';
+import { KeyboardModalShell } from '@/components/ui/KeyboardModalShell';
+import { FontFamily, Radii, Spacing, getCategoryChipColors } from '@/constants/theme';
+import { useTheme, useThemeMode } from '@/hooks/use-theme';
 import { ChecklistItem, PRODUCT_CATEGORIES } from '@/types/checklist';
 import { formatItemWeight } from '@/utils/checklist-helpers';
 
@@ -37,7 +34,7 @@ interface EditItemModalProps {
 
 export function EditItemModal({ item, onClose, onSave }: EditItemModalProps) {
   const theme = useTheme();
-  const keyboardHeight = useKeyboardInset();
+  const { isDark } = useThemeMode();
   const [name, setName] = useState('');
   const [category, setCategory] = useState<string>(PRODUCT_CATEGORIES[0]);
   const [quantityText, setQuantityText] = useState('');
@@ -96,25 +93,13 @@ export function EditItemModal({ item, onClose, onSave }: EditItemModalProps) {
   };
 
   return (
-    <Modal visible={Boolean(item)} transparent animationType="fade" onRequestClose={onClose}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={[
-          styles.backdrop,
-          Platform.OS === 'android' && keyboardHeight > 0 ? { paddingBottom: keyboardHeight } : null,
-        ]}>
-        <View style={styles.backdropDismiss}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
-          <View
-            style={[
-              styles.card,
-              IosShadow,
-              {
-                backgroundColor: theme.cardSolid,
-                borderColor: theme.border,
-              },
-            ]}>
-            <View style={styles.headerRow}>
+    <KeyboardModalShell
+      visible={Boolean(item)}
+      onClose={onClose}
+      maxWidth={420}
+      maxHeightRatio={0.9}
+      cardStyle={styles.cardOverride}>
+      <View style={styles.headerRow}>
               <View style={styles.titleRow}>
                 <Icon3D name="edit" size="sm" tone="slate" />
                 <Text style={[styles.title, { color: theme.text }]}>Edit Product</Text>
@@ -140,14 +125,14 @@ export function EditItemModal({ item, onClose, onSave }: EditItemModalProps) {
                   if (error) setError(null);
                 }}
                 placeholder="Product name"
-                placeholderTextColor={theme.textSecondary}
+                placeholderTextColor={theme.placeholder}
                 autoFocus
                 style={[
                   styles.input,
                   {
-                    backgroundColor: theme.inputBg,
+                    backgroundColor: theme.modalInputBg,
                     color: theme.text,
-                    borderColor: theme.border,
+                    borderColor: theme.inputBorder,
                   },
                 ]}
                 accessibilityLabel="Edit product name"
@@ -159,6 +144,7 @@ export function EditItemModal({ item, onClose, onSave }: EditItemModalProps) {
               <View style={styles.categoryRow}>
                 {PRODUCT_CATEGORIES.map((cat) => {
                   const isSelected = category === cat;
+                  const catColors = getCategoryChipColors(cat, isDark);
                   return (
                     <Pressable
                       key={cat}
@@ -166,15 +152,15 @@ export function EditItemModal({ item, onClose, onSave }: EditItemModalProps) {
                       style={({ pressed }) => [
                         styles.categoryChip,
                         {
-                          backgroundColor: isSelected ? theme.secondaryBg : theme.backgroundElement,
-                          borderColor: isSelected ? theme.secondaryBorder : 'transparent',
+                          backgroundColor: isSelected ? theme.primary : catColors.bg,
+                          borderColor: isSelected ? theme.deepSlate : catColors.border,
                         },
                         pressed && styles.pressed,
                       ]}>
                       <Text
                         style={[
                           styles.categoryChipText,
-                          { color: isSelected ? theme.secondary : theme.textSecondary },
+                          { color: isSelected ? theme.primaryText : catColors.text },
                         ]}>
                         {cat}
                       </Text>
@@ -194,14 +180,14 @@ export function EditItemModal({ item, onClose, onSave }: EditItemModalProps) {
                     if (error) setError(null);
                   }}
                   placeholder="1"
-                  placeholderTextColor={theme.textSecondary}
+                  placeholderTextColor={theme.placeholder}
                   keyboardType="decimal-pad"
                   style={[
                     styles.input,
                     {
-                      backgroundColor: theme.inputBg,
+                      backgroundColor: theme.modalInputBg,
                       color: theme.text,
-                      borderColor: theme.border,
+                      borderColor: theme.inputBorder,
                     },
                   ]}
                   accessibilityLabel="Edit quantity"
@@ -219,15 +205,15 @@ export function EditItemModal({ item, onClose, onSave }: EditItemModalProps) {
                     if (error) setError(null);
                   }}
                   placeholder="e.g. 500 g, 2 kg, 1 L"
-                  placeholderTextColor={theme.textSecondary}
+                  placeholderTextColor={theme.placeholder}
                   keyboardType="default"
                   autoCapitalize="none"
                   style={[
                     styles.input,
                     {
-                      backgroundColor: theme.inputBg,
+                      backgroundColor: theme.modalInputBg,
                       color: theme.text,
-                      borderColor: theme.border,
+                      borderColor: theme.inputBorder,
                     },
                   ]}
                   accessibilityLabel="Edit weight with unit"
@@ -245,14 +231,14 @@ export function EditItemModal({ item, onClose, onSave }: EditItemModalProps) {
                     if (error) setError(null);
                   }}
                   placeholder="0.00"
-                  placeholderTextColor={theme.textSecondary}
+                  placeholderTextColor={theme.placeholder}
                   keyboardType="decimal-pad"
                   style={[
                     styles.input,
                     {
-                      backgroundColor: theme.inputBg,
+                      backgroundColor: theme.modalInputBg,
                       color: theme.text,
-                      borderColor: theme.border,
+                      borderColor: theme.inputBorder,
                     },
                   ]}
                   accessibilityLabel="Edit purchase price"
@@ -267,10 +253,10 @@ export function EditItemModal({ item, onClose, onSave }: EditItemModalProps) {
                 onPress={onClose}
                 style={({ pressed }) => [
                   styles.button,
-                  { backgroundColor: theme.backgroundElement },
+                  { backgroundColor: theme.lightBlue },
                   pressed && styles.pressed,
                 ]}>
-                <Text style={[styles.buttonText, { color: theme.text }]}>Cancel</Text>
+                <Text style={[styles.buttonText, { color: theme.deepSlate }]}>Cancel</Text>
               </Pressable>
 
               <BlueGradientButton
@@ -281,31 +267,13 @@ export function EditItemModal({ item, onClose, onSave }: EditItemModalProps) {
                 <Text style={[styles.buttonText, { color: theme.primaryText }]}>Save Changes</Text>
               </BlueGradientButton>
             </View>
-            </ScrollView>
-          </View>
-        </View>
-      </KeyboardAvoidingView>
-    </Modal>
+      </ScrollView>
+    </KeyboardModalShell>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(20, 15, 10, 0.5)',
-  },
-  backdropDismiss: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: Spacing.three,
-  },
-  card: {
-    width: '100%',
-    maxWidth: 420,
-    maxHeight: '90%',
-    borderRadius: Radii.modal,
-    borderWidth: 1,
+  cardOverride: {
     padding: Spacing.four,
     gap: Spacing.three,
   },

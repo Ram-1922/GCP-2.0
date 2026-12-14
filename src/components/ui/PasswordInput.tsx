@@ -9,7 +9,7 @@ import {
 } from 'react-native';
 
 import { FontFamily, Radii } from '@/constants/theme';
-import { useTheme, useThemeMode } from '@/hooks/use-theme';
+import { useTheme } from '@/hooks/use-theme';
 
 const EYE_ICON = require('@/assets/images/icons/eye.png');
 const EYE_OFF_ICON = require('@/assets/images/icons/eyeOff.png');
@@ -20,7 +20,6 @@ interface PasswordInputProps extends Omit<TextInputProps, 'secureTextEntry'> {
 
 export function PasswordInput({ hasError = false, style, ...rest }: PasswordInputProps) {
   const theme = useTheme();
-  const { isDark } = useThemeMode();
   const [visible, setVisible] = useState(false);
 
   return (
@@ -29,13 +28,13 @@ export function PasswordInput({ hasError = false, style, ...rest }: PasswordInpu
         styles.wrapper,
         {
           backgroundColor: theme.inputBg,
-          borderColor: hasError ? theme.danger : theme.border,
+          borderColor: hasError ? theme.danger : theme.inputBorder,
         },
       ]}>
       <TextInput
         {...rest}
         secureTextEntry={!visible}
-        placeholderTextColor={theme.textSecondary}
+        placeholderTextColor={theme.placeholder}
         style={[styles.input, { color: theme.text }, style]}
       />
       <Pressable
@@ -43,7 +42,7 @@ export function PasswordInput({ hasError = false, style, ...rest }: PasswordInpu
         hitSlop={8}
         style={({ pressed }) => [
           styles.eyeBtn,
-          { backgroundColor: isDark ? theme.backgroundSelected : theme.backgroundElement },
+          { backgroundColor: theme.lightBlue },
           pressed && styles.pressed,
         ]}
         accessibilityRole="button"

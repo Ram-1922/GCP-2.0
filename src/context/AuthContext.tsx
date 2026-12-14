@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Notifications from 'expo-notifications';
 import {
   createContext,
   type PropsWithChildren,
@@ -9,25 +10,28 @@ import {
   useRef,
   useState,
 } from 'react';
+import { AppState, Platform } from 'react-native';
 
 import { useNetwork } from '@/context/NetworkContext';
 import {
   ApiError,
-  configureConnection,
   deleteConnection,
   ensureBackendConnected,
   fetchConnections,
   fetchCurrentUser,
   isNetworkFailureError,
+  respondToConnectionInvite,
   updateUserProfile,
 } from '@/services/api';
+import {
+  initializeNotifications,
+  notifyNewConnectionRequests,
+} from '@/services/notifications';
 import { enqueueOfflineOp } from '@/services/offline-queue';
 import {
-  ChecklistAccessMode,
-  ConnectionPermissions,
+  ConnectedMemberRecord,
   ConnectionRecord,
   ConnectionStatus,
-  UserPreview,
   UserProfile,
 } from '@/types/checklist';
 import {
@@ -39,7 +43,7 @@ import {
   saveCachedUser,
 } from '@/utils/token-storage';
 
-const CONNECTIONS_CACHE_PREFIX = '@purchase_app/connections_cache_v1_';
+const CONNECTIONS_CACHE_PREFIX = '@purchase_app/connections_cache_v2_';
 
 export type ActiveMenuModal =
   | 'edit-profile'
@@ -48,14 +52,6 @@ export type ActiveMenuModal =
   | 'connections'
   | 'notifications'
   | null;
-
-const FULL_PERMISSIONS: ConnectionPermissions = {
-  canDoAll: true,
-  canCreateChecklist: true,
-  canAddItems: true,
-  canPurchase: true,
-  canViewHistory: true,
-};
 
 export type BackendConnectionStatus = 'connecting' | 'connected' | 'offline';
 
@@ -68,14 +64,12 @@ interface AuthContextValue {
   retryBackendConnection: () => Promise<boolean>;
   incomingConnections: ConnectionRecord[];
   outgoingConnections: ConnectionRecord[];
-  accessibleWorkspaces: ConnectionRecord[];
+  connectedMembers: ConnectedMemberRecord[];
   pendingIncomingCount: number;
-  activeWorkspaceOwnerId: string | null;
-  activeWorkspaceOwner: UserPreview | null;
-  activePermissions: ConnectionPermissions;
-  isViewingConnector: boolean;
   isMenuOpen: boolean;
   activeMenuModal: ActiveMenuModal;
+  highlightedConnectionId: string | null;
+  clearHighlightedConnectionId: () => void;
   openMenu: () => void;
   closeMenu: () => void;
   openMenuModal: (modal: ActiveMenuModal) => void;
@@ -90,26 +84,20 @@ interface AuthContextValue {
     phoneNumber?: string;
     profilePhoto?: string | null;
   }) => Promise<UserProfile>;
-  saveConnectionConfig: (
+  respondToConnection: (
     connectionId: string,
-    payload: {
-      status?: ConnectionStatus;
-      checklistAccessMode?: ChecklistAccessMode;
-      allowedChecklistIds?: string[];
-      permissions?: ConnectionPermissions;
-    }
+    status: ConnectionStatus
   ) => Promise<{ queuedOffline: boolean }>;
   removeConnection: (connectionId: string) => Promise<{ queuedOffline: boolean }>;
   refreshProfile: () => Promise<void>;
   refreshConnections: () => Promise<void>;
-  switchWorkspace: (ownerId: string | null) => void;
   signOut: () => Promise<void>;
 }
 
 interface CachedConnectionsPayload {
   incoming: ConnectionRecord[];
   outgoing: ConnectionRecord[];
-  accessibleWorkspaces: ConnectionRecord[];
+  connectedMembers: ConnectedMemberRecord[];
 }
 
 async function saveCachedConnections(userId: string, data: CachedConnectionsPayload): Promise<void> {
@@ -127,8 +115,8 @@ async function loadCachedConnections(userId: string): Promise<CachedConnectionsP
     return {
       incoming: Array.isArray(parsed.incoming) ? parsed.incoming : [],
       outgoing: Array.isArray(parsed.outgoing) ? parsed.outgoing : [],
-      accessibleWorkspaces: Array.isArray(parsed.accessibleWorkspaces)
-        ? parsed.accessibleWorkspaces
+      connectedMembers: Array.isArray(parsed.connectedMembers)
+        ? parsed.connectedMembers
         : [],
     };
   } catch {
@@ -154,47 +142,67 @@ export function AuthProvider({ children }: PropsWithChildren) {
 
   const [incomingConnections, setIncomingConnections] = useState<ConnectionRecord[]>([]);
   const [outgoingConnections, setOutgoingConnections] = useState<ConnectionRecord[]>([]);
-  const [accessibleWorkspaces, setAccessibleWorkspaces] = useState<ConnectionRecord[]>([]);
-  const [activeWorkspaceOwnerId, setActiveWorkspaceOwnerId] = useState<string | null>(null);
+  const [connectedMembers, setConnectedMembers] = useState<ConnectedMemberRecord[]>([]);
 
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [activeMenuModal, setActiveMenuModal] = useState<ActiveMenuModal>(null);
+  const [highlightedConnectionId, setHighlightedConnectionId] = useState<string | null>(null);
+  const [isAppActive, setIsAppActive] = useState(AppState.currentState === 'active');
 
-  // Incremented on auth transitions so in-flight async calls from a previous account never overwrite current state.
   const authEpochRef = useRef(0);
   const userRef = useRef<UserProfile | null>(null);
   userRef.current = user;
+  const connectionsInFlightRef = useRef<Promise<void> | null>(null);
+  const pendingNotificationConnIdRef = useRef<string | null | undefined>(undefined);
 
-  // Keep NetworkContext synced with active user ID for offline queue processing
   useEffect(() => {
     setQueueUserId(user?.id ?? null);
   }, [user?.id, setQueueUserId]);
 
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (nextState) => {
+      setIsAppActive(nextState === 'active');
+    });
+    return () => sub.remove();
+  }, []);
+
   const refreshConnections = useCallback(async () => {
+    if (connectionsInFlightRef.current) {
+      return connectionsInFlightRef.current;
+    }
+
     const epoch = authEpochRef.current;
     const currentUserId = userRef.current?.id;
-    try {
-      const res = await fetchConnections();
-      if (epoch !== authEpochRef.current) return;
-      setIncomingConnections(res.incoming);
-      setOutgoingConnections(res.outgoing);
-      setAccessibleWorkspaces(res.accessibleWorkspaces);
 
-      if (currentUserId) {
-        saveCachedConnections(currentUserId, res).catch(() => {});
+    const task = (async () => {
+      try {
+        const res = await fetchConnections();
+        if (epoch !== authEpochRef.current) return;
+        const nextIncoming = Array.isArray(res.incoming) ? res.incoming : [];
+        const nextOutgoing = Array.isArray(res.outgoing) ? res.outgoing : [];
+        const nextMembers = Array.isArray(res.connectedMembers) ? res.connectedMembers : [];
+
+        setIncomingConnections(nextIncoming);
+        setOutgoingConnections(nextOutgoing);
+        setConnectedMembers(nextMembers);
+
+        if (currentUserId) {
+          saveCachedConnections(currentUserId, {
+            incoming: nextIncoming,
+            outgoing: nextOutgoing,
+            connectedMembers: nextMembers,
+          }).catch(() => {});
+          notifyNewConnectionRequests(currentUserId, nextIncoming).catch(() => {});
+        }
+      } catch (error) {
+        console.warn('Failed to load connections:', error);
+      } finally {
+        connectionsInFlightRef.current = null;
       }
+    })();
 
-      // If currently viewing a connector that was revoked or removed, fall back to Own
-      setActiveWorkspaceOwnerId((currentOwner) => {
-        if (!currentOwner) return null;
-        const stillValid = res.accessibleWorkspaces.some(
-          (w) => w.recipient && w.recipient.id === currentOwner && w.status === 'approved'
-        );
-        return stillValid ? currentOwner : null;
-      });
-    } catch (error) {
-      console.warn('Failed to load connections:', error);
-    }
+    connectionsInFlightRef.current = task;
+    return task;
   }, []);
 
   const refreshProfile = useCallback(async () => {
@@ -269,11 +277,10 @@ export function AuthProvider({ children }: PropsWithChildren) {
           if (cachedConns && mounted && epoch === authEpochRef.current) {
             setIncomingConnections(cachedConns.incoming);
             setOutgoingConnections(cachedConns.outgoing);
-            setAccessibleWorkspaces(cachedConns.accessibleWorkspaces);
+            setConnectedMembers(cachedConns.connectedMembers);
           }
         }
 
-        // Ensure backend is awake & reachable during the boot splash window (wakes cold cloud instances)
         const connected = await ensureBackendConnected(8000);
         if (!mounted || epoch !== authEpochRef.current) return;
         setBackendStatus(connected ? 'connected' : 'offline');
@@ -282,7 +289,6 @@ export function AuthProvider({ children }: PropsWithChildren) {
           return;
         }
 
-        // If offline and we already restored cached user, let the app enter offline mode immediately.
         if (!connected && hasOptimisticUser) {
           return;
         }
@@ -299,10 +305,21 @@ export function AuthProvider({ children }: PropsWithChildren) {
           saveCachedUser(JSON.stringify(meRes.user)).catch(() => {});
 
           if (connRes) {
-            setIncomingConnections(connRes.incoming);
-            setOutgoingConnections(connRes.outgoing);
-            setAccessibleWorkspaces(connRes.accessibleWorkspaces);
-            saveCachedConnections(meRes.user.id, connRes).catch(() => {});
+            const nextIncoming = Array.isArray(connRes.incoming) ? connRes.incoming : [];
+            const nextOutgoing = Array.isArray(connRes.outgoing) ? connRes.outgoing : [];
+            const nextMembers = Array.isArray(connRes.connectedMembers)
+              ? connRes.connectedMembers
+              : [];
+
+            setIncomingConnections(nextIncoming);
+            setOutgoingConnections(nextOutgoing);
+            setConnectedMembers(nextMembers);
+            saveCachedConnections(meRes.user.id, {
+              incoming: nextIncoming,
+              outgoing: nextOutgoing,
+              connectedMembers: nextMembers,
+            }).catch(() => {});
+            notifyNewConnectionRequests(meRes.user.id, nextIncoming).catch(() => {});
           }
         };
 
@@ -312,7 +329,6 @@ export function AuthProvider({ children }: PropsWithChildren) {
           if (epoch !== authEpochRef.current) return;
           const isUnauthorized = err instanceof ApiError && err.status === 401;
 
-          // If cached user wasn't loaded and failure was transient (e.g. cold start / timeout), retry once
           if (!isUnauthorized && !hasOptimisticUser) {
             await new Promise((resolve) => setTimeout(resolve, 1400));
             if (!mounted || epoch !== authEpochRef.current) return;
@@ -333,7 +349,6 @@ export function AuthProvider({ children }: PropsWithChildren) {
             }
           }
 
-          // Only clear stored session when the server explicitly rejects the 90-day JWT with HTTP 401
           if (isUnauthorized) {
             await clearAuthToken();
             await clearCachedUser();
@@ -361,8 +376,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       authEpochRef.current += 1;
       setIncomingConnections([]);
       setOutgoingConnections([]);
-      setAccessibleWorkspaces([]);
-      setActiveWorkspaceOwnerId(null);
+      setConnectedMembers([]);
       setIsMenuOpen(false);
       setActiveMenuModal(null);
 
@@ -439,62 +453,66 @@ export function AuthProvider({ children }: PropsWithChildren) {
     [isOffline, setUserProfile]
   );
 
-  const saveConnectionConfig = useCallback(
+  const respondToConnection = useCallback(
     async (
       connectionId: string,
-      payload: {
-        status?: ConnectionStatus;
-        checklistAccessMode?: ChecklistAccessMode;
-        allowedChecklistIds?: string[];
-        permissions?: ConnectionPermissions;
-      }
+      status: ConnectionStatus
     ): Promise<{ queuedOffline: boolean }> => {
       const currentUser = userRef.current;
-      const applyOptimistic = (list: ConnectionRecord[]) =>
-        list.map((c) =>
-          c.id === connectionId
-            ? {
-                ...c,
-                status: payload.status ?? c.status,
-                checklistAccessMode: payload.checklistAccessMode ?? c.checklistAccessMode,
-                allowedChecklistIds: payload.allowedChecklistIds ?? c.allowedChecklistIds,
-                permissions: payload.permissions ?? c.permissions,
-                updatedAt: Date.now(),
-              }
-            : c
-        );
+      const targetConn = incomingConnections.find((c) => c.id === connectionId);
 
-      setIncomingConnections((prev) => {
-        const next = applyOptimistic(prev);
-        if (currentUser) {
-          saveCachedConnections(currentUser.id, {
-            incoming: next,
-            outgoing: outgoingConnections,
-            accessibleWorkspaces,
-          }).catch(() => {});
+      const nextIncoming = incomingConnections.map((c) =>
+        c.id === connectionId ? { ...c, status, updatedAt: Date.now() } : c
+      );
+      setIncomingConnections(nextIncoming);
+
+      let nextMembers = connectedMembers;
+      if (status === 'approved' && targetConn?.requester) {
+        const alreadyIn = connectedMembers.some((m) => m.user.id === targetConn.requester.id);
+        if (!alreadyIn) {
+          nextMembers = [
+            {
+              id: connectionId,
+              connectionId,
+              user: targetConn.requester,
+              connectedAt: Date.now(),
+            },
+            ...connectedMembers,
+          ];
+          setConnectedMembers(nextMembers);
         }
-        return next;
-      });
+      } else if (status === 'rejected') {
+        nextMembers = connectedMembers.filter((m) => m.connectionId !== connectionId);
+        setConnectedMembers(nextMembers);
+      }
+
+      if (currentUser) {
+        saveCachedConnections(currentUser.id, {
+          incoming: nextIncoming,
+          outgoing: outgoingConnections,
+          connectedMembers: nextMembers,
+        }).catch(() => {});
+      }
 
       if (isOffline && currentUser) {
         await enqueueOfflineOp(currentUser.id, {
-          type: 'connection:configure',
+          type: 'connection:respond',
           connectionId,
-          payload,
+          status,
         });
         return { queuedOffline: true };
       }
 
       try {
-        await configureConnection(connectionId, payload);
+        await respondToConnectionInvite(connectionId, status);
         await refreshConnections();
         return { queuedOffline: false };
       } catch (err) {
         if (isNetworkFailureError(err) && currentUser) {
           await enqueueOfflineOp(currentUser.id, {
-            type: 'connection:configure',
+            type: 'connection:respond',
             connectionId,
-            payload,
+            status,
           });
           return { queuedOffline: true };
         }
@@ -502,16 +520,30 @@ export function AuthProvider({ children }: PropsWithChildren) {
         throw err;
       }
     },
-    [isOffline, outgoingConnections, accessibleWorkspaces, refreshConnections]
+    [isOffline, incomingConnections, outgoingConnections, connectedMembers, refreshConnections]
   );
 
   const removeConnection = useCallback(
     async (connectionId: string): Promise<{ queuedOffline: boolean }> => {
       const currentUser = userRef.current;
 
-      setIncomingConnections((prev) => prev.filter((c) => c.id !== connectionId));
-      setOutgoingConnections((prev) => prev.filter((c) => c.id !== connectionId));
-      setAccessibleWorkspaces((prev) => prev.filter((c) => c.id !== connectionId));
+      const nextIncoming = incomingConnections.filter((c) => c.id !== connectionId);
+      const nextOutgoing = outgoingConnections.filter((c) => c.id !== connectionId);
+      const nextMembers = connectedMembers.filter(
+        (m) => m.connectionId !== connectionId && m.id !== connectionId
+      );
+
+      setIncomingConnections(nextIncoming);
+      setOutgoingConnections(nextOutgoing);
+      setConnectedMembers(nextMembers);
+
+      if (currentUser) {
+        saveCachedConnections(currentUser.id, {
+          incoming: nextIncoming,
+          outgoing: nextOutgoing,
+          connectedMembers: nextMembers,
+        }).catch(() => {});
+      }
 
       if (isOffline && currentUser) {
         await enqueueOfflineOp(currentUser.id, {
@@ -537,13 +569,8 @@ export function AuthProvider({ children }: PropsWithChildren) {
         throw err;
       }
     },
-    [isOffline, refreshConnections]
+    [isOffline, incomingConnections, outgoingConnections, connectedMembers, refreshConnections]
   );
-
-  const switchWorkspace = useCallback((ownerId: string | null) => {
-    setActiveWorkspaceOwnerId(ownerId);
-    setIsMenuOpen(false);
-  }, []);
 
   const signOut = useCallback(async () => {
     authEpochRef.current += 1;
@@ -551,13 +578,80 @@ export function AuthProvider({ children }: PropsWithChildren) {
     setUser(null);
     setIncomingConnections([]);
     setOutgoingConnections([]);
-    setAccessibleWorkspaces([]);
-    setActiveWorkspaceOwnerId(null);
+    setConnectedMembers([]);
     setIsMenuOpen(false);
     setActiveMenuModal(null);
     await clearAuthToken();
     await clearCachedUser();
   }, []);
+
+  const clearHighlightedConnectionId = useCallback(() => {
+    setHighlightedConnectionId(null);
+  }, []);
+
+  const openConnectionsFromNotification = useCallback(
+    (connectionId: string | null) => {
+      if (!userRef.current) {
+        pendingNotificationConnIdRef.current = connectionId;
+        return;
+      }
+      setIsMenuOpen(false);
+      setHighlightedConnectionId(connectionId);
+      setActiveMenuModal('connections');
+      refreshConnections();
+    },
+    [refreshConnections]
+  );
+
+  // Initialize device notifications & handle notification taps (including cold start)
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+
+    const handleResponse = (response: Notifications.NotificationResponse | null | undefined) => {
+      if (!response) return;
+      const data = response.notification?.request?.content?.data as
+        | { type?: unknown; connectionId?: unknown }
+        | undefined;
+      if (data?.type !== 'connection-request') return;
+
+      const connId = typeof data.connectionId === 'string' ? data.connectionId : null;
+      Notifications.clearLastNotificationResponseAsync().catch(() => {});
+      openConnectionsFromNotification(connId);
+    };
+
+    handleResponse(Notifications.getLastNotificationResponse());
+    const subscription = Notifications.addNotificationResponseReceivedListener(handleResponse);
+
+    return () => {
+      subscription.remove();
+    };
+  }, [openConnectionsFromNotification]);
+
+  // Request notification channel/permissions & flush any cold-start tap once authenticated
+  useEffect(() => {
+    if (!token || !user?.id) return;
+    initializeNotifications().catch(() => {});
+
+    if (pendingNotificationConnIdRef.current !== undefined) {
+      const pendingConnId = pendingNotificationConnIdRef.current;
+      pendingNotificationConnIdRef.current = undefined;
+      openConnectionsFromNotification(pendingConnId);
+    }
+  }, [token, user?.id, openConnectionsFromNotification]);
+
+  // Fast foreground polling so incoming connection requests appear promptly & fire local notifications
+  useEffect(() => {
+    if (!token || !user?.id || isOffline || !isAppActive) return;
+
+    refreshConnections();
+    const intervalId = setInterval(() => {
+      refreshConnections();
+    }, 3500);
+
+    return () => {
+      clearInterval(intervalId);
+    };
+  }, [token, user?.id, isOffline, isAppActive, refreshConnections]);
 
   const openMenu = useCallback(() => {
     setIsMenuOpen(true);
@@ -572,33 +666,16 @@ export function AuthProvider({ children }: PropsWithChildren) {
 
   const openMenuModal = useCallback((modal: ActiveMenuModal) => {
     setIsMenuOpen(false);
+    if (modal !== 'connections') {
+      setHighlightedConnectionId(null);
+    }
     setActiveMenuModal(modal);
   }, []);
 
   const closeMenuModal = useCallback(() => {
     setActiveMenuModal(null);
+    setHighlightedConnectionId(null);
   }, []);
-
-  const activeConnection = useMemo(() => {
-    if (!activeWorkspaceOwnerId) return null;
-    return (
-      accessibleWorkspaces.find(
-        (conn) => conn.recipient?.id === activeWorkspaceOwnerId && conn.status === 'approved'
-      ) ?? null
-    );
-  }, [activeWorkspaceOwnerId, accessibleWorkspaces]);
-
-  const activePermissions: ConnectionPermissions = useMemo(() => {
-    if (!activeConnection) return FULL_PERMISSIONS;
-    const p = activeConnection.permissions;
-    return {
-      canDoAll: Boolean(p.canDoAll),
-      canCreateChecklist: Boolean(p.canDoAll || p.canCreateChecklist),
-      canAddItems: Boolean(p.canDoAll || p.canAddItems),
-      canPurchase: Boolean(p.canDoAll || p.canPurchase),
-      canViewHistory: Boolean(p.canViewHistory),
-    };
-  }, [activeConnection]);
 
   const pendingIncomingCount = useMemo(
     () => incomingConnections.filter((c) => c.status === 'pending').length,
@@ -606,9 +683,6 @@ export function AuthProvider({ children }: PropsWithChildren) {
   );
 
   const isAuthenticated = Boolean(token && user);
-  const resolvedOwnerId = activeConnection ? activeWorkspaceOwnerId : null;
-  const resolvedOwner = activeConnection ? activeConnection.recipient : null;
-  const isViewingConnector = Boolean(activeConnection);
 
   const contextValue = useMemo<AuthContextValue>(
     () => ({
@@ -620,14 +694,12 @@ export function AuthProvider({ children }: PropsWithChildren) {
       retryBackendConnection,
       incomingConnections,
       outgoingConnections,
-      accessibleWorkspaces,
+      connectedMembers,
       pendingIncomingCount,
-      activeWorkspaceOwnerId: resolvedOwnerId,
-      activeWorkspaceOwner: resolvedOwner,
-      activePermissions,
-      isViewingConnector,
       isMenuOpen,
       activeMenuModal,
+      highlightedConnectionId,
+      clearHighlightedConnectionId,
       openMenu,
       closeMenu,
       openMenuModal,
@@ -635,11 +707,10 @@ export function AuthProvider({ children }: PropsWithChildren) {
       completeAuth,
       setUserProfile,
       updateProfile,
-      saveConnectionConfig,
+      respondToConnection,
       removeConnection,
       refreshProfile,
       refreshConnections,
-      switchWorkspace,
       signOut,
     }),
     [
@@ -651,14 +722,12 @@ export function AuthProvider({ children }: PropsWithChildren) {
       retryBackendConnection,
       incomingConnections,
       outgoingConnections,
-      accessibleWorkspaces,
+      connectedMembers,
       pendingIncomingCount,
-      resolvedOwnerId,
-      resolvedOwner,
-      activePermissions,
-      isViewingConnector,
       isMenuOpen,
       activeMenuModal,
+      highlightedConnectionId,
+      clearHighlightedConnectionId,
       openMenu,
       closeMenu,
       openMenuModal,
@@ -666,11 +735,10 @@ export function AuthProvider({ children }: PropsWithChildren) {
       completeAuth,
       setUserProfile,
       updateProfile,
-      saveConnectionConfig,
+      respondToConnection,
       removeConnection,
       refreshProfile,
       refreshConnections,
-      switchWorkspace,
       signOut,
     ]
   );

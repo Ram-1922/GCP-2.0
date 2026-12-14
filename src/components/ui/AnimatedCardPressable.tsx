@@ -29,7 +29,7 @@ export function AnimatedCardPressable({
   children,
   style,
   activeBorderColor,
-  borderRadius = 12,
+  borderRadius = 18,
   onPressIn,
   onPressOut,
   ...rest

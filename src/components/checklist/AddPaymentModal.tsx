@@ -1,8 +1,5 @@
 import { useEffect, useState } from 'react';
 import {
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -14,9 +11,9 @@ import {
 import { ActorBadge } from '@/components/ui/ActorBadge';
 import { BlueGradientButton } from '@/components/ui/BlueGradientButton';
 import { Icon3D } from '@/components/ui/Icon3D';
+import { KeyboardModalShell } from '@/components/ui/KeyboardModalShell';
 import { PaymentModeBadge, PaymentModeSelector } from '@/components/ui/PaymentModeBadge';
-import { FontFamily, IosShadow, Radii, Spacing } from '@/constants/theme';
-import { useKeyboardInset } from '@/hooks/use-keyboard-inset';
+import { FontFamily, Radii, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { Checklist, PaymentMethod } from '@/types/checklist';
 import { formatDateTime, formatPaymentMethod, formatPrice } from '@/utils/checklist-helpers';
@@ -29,7 +26,6 @@ interface AddPaymentModalProps {
 
 export function AddPaymentModal({ checklist, onClose, onAddPayment }: AddPaymentModalProps) {
   const theme = useTheme();
-  const keyboardHeight = useKeyboardInset();
   const [amountText, setAmountText] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash');
   const [error, setError] = useState<string | null>(null);
@@ -71,25 +67,13 @@ export function AddPaymentModal({ checklist, onClose, onAddPayment }: AddPayment
   };
 
   return (
-    <Modal visible={Boolean(checklist)} transparent animationType="fade" onRequestClose={onClose}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={[
-          styles.backdrop,
-          Platform.OS === 'android' && keyboardHeight > 0 ? { paddingBottom: keyboardHeight } : null,
-        ]}>
-        <View style={styles.backdropDismiss}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
-          <View
-            style={[
-              styles.card,
-              IosShadow,
-              {
-                backgroundColor: theme.cardSolid,
-                borderColor: theme.border,
-              },
-            ]}>
-            <View style={styles.headerRow}>
+    <KeyboardModalShell
+      visible={Boolean(checklist)}
+      onClose={onClose}
+      maxWidth={430}
+      maxHeightRatio={0.9}
+      cardStyle={styles.cardOverride}>
+      <View style={styles.headerRow}>
               <View style={styles.titleRow}>
                 <Icon3D name="wallet" size="sm" tone="sage" />
                 <Text style={[styles.title, { color: theme.text }]}>Budget & Payments</Text>
@@ -112,7 +96,7 @@ export function AddPaymentModal({ checklist, onClose, onAddPayment }: AddPayment
                 style={[
                   styles.budgetBox,
                   {
-                    backgroundColor: theme.backgroundElement,
+                    backgroundColor: theme.elevatedSurface,
                     borderColor: theme.border,
                   },
                 ]}>
@@ -128,7 +112,7 @@ export function AddPaymentModal({ checklist, onClose, onAddPayment }: AddPayment
                   <Text style={[styles.budgetLabel, { color: theme.textSecondary }]}>
                     New Budget
                   </Text>
-                  <Text style={[styles.budgetValue, { color: theme.primary }]}>
+                  <Text style={[styles.budgetValue, { color: theme.deepSlate }]}>
                     {formatPrice(nextBudget)}
                   </Text>
                 </View>
@@ -145,16 +129,16 @@ export function AddPaymentModal({ checklist, onClose, onAddPayment }: AddPayment
                     if (error) setError(null);
                   }}
                   placeholder="Enter amount (e.g., 250.00)"
-                  placeholderTextColor={theme.textSecondary}
+                  placeholderTextColor={theme.placeholder}
                   keyboardType="decimal-pad"
                   returnKeyType="done"
                   onSubmitEditing={handleConfirm}
                   style={[
                     styles.input,
                     {
-                      backgroundColor: theme.inputBg,
+                      backgroundColor: theme.modalInputBg,
                       color: theme.text,
-                      borderColor: error ? theme.danger : theme.border,
+                      borderColor: error ? theme.danger : theme.inputBorder,
                     },
                   ]}
                   accessibilityLabel="Amount to add to budget"
@@ -172,10 +156,10 @@ export function AddPaymentModal({ checklist, onClose, onAddPayment }: AddPayment
                   onPress={onClose}
                   style={({ pressed }) => [
                     styles.button,
-                    { backgroundColor: theme.backgroundElement },
+                    { backgroundColor: theme.lightBlue },
                     pressed && styles.pressed,
                   ]}>
-                  <Text style={[styles.buttonText, { color: theme.text }]}>Cancel</Text>
+                  <Text style={[styles.buttonText, { color: theme.deepSlate }]}>Cancel</Text>
                 </Pressable>
 
                 <BlueGradientButton
@@ -203,7 +187,7 @@ export function AddPaymentModal({ checklist, onClose, onAddPayment }: AddPayment
                           key={entry.id}
                           style={[
                             styles.historyRow,
-                            { backgroundColor: theme.inputBg, borderColor: theme.border },
+                            { backgroundColor: theme.elevatedSurface, borderColor: theme.border },
                           ]}>
                           <View style={styles.historyLeft}>
                             <View style={styles.historyTop}>
@@ -220,7 +204,7 @@ export function AddPaymentModal({ checklist, onClose, onAddPayment }: AddPayment
                               {formatDateTime(entry.timestamp)}
                             </Text>
                           </View>
-                          <Text style={[styles.historyAmount, { color: theme.primary }]}>
+                          <Text style={[styles.historyAmount, { color: theme.deepSlate }]}>
                             +{formatPrice(entry.amount)}
                           </Text>
                         </View>
@@ -228,33 +212,14 @@ export function AddPaymentModal({ checklist, onClose, onAddPayment }: AddPayment
                   </View>
                 </View>
               ) : null}
-            </ScrollView>
-          </View>
-        </View>
-      </KeyboardAvoidingView>
-    </Modal>
+      </ScrollView>
+    </KeyboardModalShell>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.45)',
-  },
-  backdropDismiss: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: Spacing.three,
-  },
-  card: {
-    width: '100%',
-    maxWidth: 430,
-    maxHeight: '88%',
-    borderRadius: Radii.modal,
-    borderWidth: 1,
+  cardOverride: {
     padding: Spacing.four,
-    gap: 12,
   },
   scrollArea: {
     flexGrow: 0,

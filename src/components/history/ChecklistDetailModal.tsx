@@ -1,11 +1,12 @@
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { UserAvatar } from '@/components/menu/UserAvatar';
 import { ActorBadge } from '@/components/ui/ActorBadge';
 import { Icon3D } from '@/components/ui/Icon3D';
 import { PaymentModeBadge } from '@/components/ui/PaymentModeBadge';
-import { FontFamily, Radii, Spacing } from '@/constants/theme';
+import { FontFamily, IosShadow, Radii, Spacing, getCategoryChipColors } from '@/constants/theme';
 import { useResponsive } from '@/hooks/use-responsive';
-import { useTheme } from '@/hooks/use-theme';
+import { useTheme, useThemeMode } from '@/hooks/use-theme';
 import { Checklist, PaymentEntry } from '@/types/checklist';
 import {
   formatDateTime,
@@ -15,6 +16,7 @@ import {
   formatWeightKg,
   getChecklistStats,
   roundCurrency,
+  summarizeMemberPermissions,
 } from '@/utils/checklist-helpers';
 
 interface ChecklistDetailModalProps {
@@ -24,6 +26,7 @@ interface ChecklistDetailModalProps {
 
 export function ChecklistDetailModal({ checklist, onClose }: ChecklistDetailModalProps) {
   const theme = useTheme();
+  const { isDark } = useThemeMode();
   const { isTablet, cardPadding } = useResponsive();
 
   if (!checklist) return null;
@@ -58,11 +61,12 @@ export function ChecklistDetailModal({ checklist, onClose }: ChecklistDetailModa
 
   return (
     <Modal visible={Boolean(checklist)} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
+      <View style={[styles.backdrop, { backgroundColor: theme.modalBackdrop }]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
         <View
           style={[
             styles.sheet,
+            IosShadow,
             isTablet && styles.sheetTablet,
             {
               backgroundColor: theme.cardSolid,
@@ -117,7 +121,7 @@ export function ChecklistDetailModal({ checklist, onClose }: ChecklistDetailModa
               style={[
                 styles.metricsGrid,
                 {
-                  backgroundColor: theme.backgroundElement,
+                  backgroundColor: theme.elevatedSurface,
                   borderColor: theme.border,
                 },
               ]}>
@@ -139,7 +143,7 @@ export function ChecklistDetailModal({ checklist, onClose }: ChecklistDetailModa
               </View>
               <View style={[styles.metricCell, isTablet && styles.metricCellTablet]}>
                 <Text style={[styles.metricLabel, { color: theme.textSecondary }]}>Purchased</Text>
-                <Text style={[styles.metricValue, { color: theme.primary }]}>
+                <Text style={[styles.metricValue, { color: theme.deepSlate }]}>
                   {formatPrice(stats.totalSpent)}
                 </Text>
               </View>
@@ -148,12 +152,49 @@ export function ChecklistDetailModal({ checklist, onClose }: ChecklistDetailModa
                 <Text
                   style={[
                     styles.metricValue,
-                    { color: isOverBudget ? theme.danger : theme.success },
+                    { color: isOverBudget ? theme.dangerText : theme.success },
                   ]}>
                   {formatPrice(stats.remainingAmount)}
                 </Text>
               </View>
             </View>
+
+            {/* Group Members Section */}
+            {Array.isArray(checklist.members) && checklist.members.length > 0 ? (
+              <View style={styles.sectionBlock}>
+                <View style={styles.sectionHeaderRow}>
+                  <Text style={[styles.sectionHeading, { color: theme.text }]}>
+                    Group Members ({checklist.members.length})
+                  </Text>
+                </View>
+                <View style={styles.sectionList}>
+                  {checklist.members.map((member) => (
+                    <View
+                      key={member.userId}
+                      style={[
+                        styles.groupMemberRow,
+                        {
+                          backgroundColor: theme.elevatedSurface,
+                          borderColor: theme.border,
+                        },
+                      ]}>
+                      <UserAvatar name={member.name} photo={member.profilePhoto} size={32} />
+                      <View style={styles.groupMemberCol}>
+                        <Text style={[styles.itemName, { color: theme.text }]} numberOfLines={1}>
+                          {member.name}
+                          {member.shopName ? ` (${member.shopName})` : ''}
+                        </Text>
+                        <Text
+                          style={[styles.itemMeta, { color: theme.textSecondary }]}
+                          numberOfLines={1}>
+                          {member.userCode} • {summarizeMemberPermissions(member.permissions)}
+                        </Text>
+                      </View>
+                    </View>
+                  ))}
+                </View>
+              </View>
+            ) : null}
 
             {/* Items List Section */}
             <View style={styles.sectionBlock}>
@@ -161,7 +202,7 @@ export function ChecklistDetailModal({ checklist, onClose }: ChecklistDetailModa
                 <Text style={[styles.sectionHeading, { color: theme.text }]}>
                   Items ({checklist.items.length})
                 </Text>
-                <Text style={[styles.sectionSubTotal, { color: theme.primary }]}>
+                <Text style={[styles.sectionSubTotal, { color: theme.deepSlate }]}>
                   Total: {formatPrice(stats.totalSpent)}
                 </Text>
               </View>
@@ -176,14 +217,21 @@ export function ChecklistDetailModal({ checklist, onClose }: ChecklistDetailModa
                 <View style={styles.sectionList}>
                   {checklist.items.map((item) => {
                     const weightLabel = formatItemWeight(item);
+                    const catColors = item.category
+                      ? getCategoryChipColors(item.category, isDark)
+                      : null;
                     return (
                       <View
                         key={item.id}
                         style={[
                           styles.itemRow,
                           {
-                            backgroundColor: theme.inputBg,
-                            borderColor: theme.border,
+                            backgroundColor: item.isPurchased
+                              ? theme.successBg
+                              : theme.elevatedSurface,
+                            borderColor: item.isPurchased
+                              ? theme.cashGreenBorder
+                              : theme.border,
                           },
                         ]}>
                         <View style={styles.itemLeft}>
@@ -192,9 +240,17 @@ export function ChecklistDetailModal({ checklist, onClose }: ChecklistDetailModa
                               {item.isPurchased ? '✓ ' : '• '}
                               {item.name}
                             </Text>
-                            {item.category ? (
-                              <View style={[styles.itemCatPill, { backgroundColor: theme.secondaryBg }]}>
-                                <Text style={[styles.itemCatPillText, { color: theme.secondary }]}>
+                            {item.category && catColors ? (
+                              <View
+                                style={[
+                                  styles.itemCatPill,
+                                  {
+                                    backgroundColor: catColors.bg,
+                                    borderColor: catColors.border,
+                                    borderWidth: 1,
+                                  },
+                                ]}>
+                                <Text style={[styles.itemCatPillText, { color: catColors.text }]}>
                                   {item.category}
                                 </Text>
                               </View>
@@ -214,7 +270,7 @@ export function ChecklistDetailModal({ checklist, onClose }: ChecklistDetailModa
                               backgroundColor: !item.isPurchased
                                 ? theme.warningBg
                                 : item.inBill
-                                  ? theme.secondaryBg
+                                  ? theme.primaryBg
                                   : theme.successBg,
                             },
                           ]}>
@@ -225,7 +281,7 @@ export function ChecklistDetailModal({ checklist, onClose }: ChecklistDetailModa
                                 color: !item.isPurchased
                                   ? theme.warning
                                   : item.inBill
-                                    ? theme.secondary
+                                    ? theme.deepSlate
                                     : theme.success,
                               },
                             ]}>
@@ -265,7 +321,7 @@ export function ChecklistDetailModal({ checklist, onClose }: ChecklistDetailModa
                       style={[
                         styles.paymentRow,
                         {
-                          backgroundColor: theme.inputBg,
+                          backgroundColor: theme.elevatedSurface,
                           borderColor: theme.border,
                         },
                       ]}>
@@ -304,7 +360,7 @@ export function ChecklistDetailModal({ checklist, onClose }: ChecklistDetailModa
                       style={[
                         styles.paymentRow,
                         {
-                          backgroundColor: theme.inputBg,
+                          backgroundColor: theme.elevatedSurface,
                           borderColor: theme.border,
                         },
                       ]}>
@@ -324,7 +380,7 @@ export function ChecklistDetailModal({ checklist, onClose }: ChecklistDetailModa
                         </Text>
                       </View>
 
-                      <Text style={[styles.paymentAmount, { color: theme.primary }]}>
+                      <Text style={[styles.paymentAmount, { color: theme.deepSlate }]}>
                         +{formatPrice(entry.amount)}
                       </Text>
                     </View>
@@ -335,13 +391,13 @@ export function ChecklistDetailModal({ checklist, onClose }: ChecklistDetailModa
                       styles.totalRow,
                       {
                         backgroundColor: theme.primaryBg,
-                        borderColor: theme.primary,
+                        borderColor: theme.secondaryBorder,
                       },
                     ]}>
-                    <Text style={[styles.totalLabel, { color: theme.primary }]}>
+                    <Text style={[styles.totalLabel, { color: theme.deepSlate }]}>
                       Total Budget Payments
                     </Text>
-                    <Text style={[styles.totalValue, { color: theme.primary }]}>
+                    <Text style={[styles.totalValue, { color: theme.deepSlate }]}>
                       {formatPrice(totalPayments)}
                     </Text>
                   </View>
@@ -358,14 +414,13 @@ export function ChecklistDetailModal({ checklist, onClose }: ChecklistDetailModa
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.45)',
     justifyContent: 'flex-end',
     alignItems: 'center',
   },
   sheet: {
     width: '100%',
-    borderTopLeftRadius: 18,
-    borderTopRightRadius: 18,
+    borderTopLeftRadius: Radii.modal,
+    borderTopRightRadius: Radii.modal,
     borderWidth: 1,
     padding: Spacing.three + 4,
     maxHeight: '90%',
@@ -561,5 +616,18 @@ const styles = StyleSheet.create({
   totalValue: {
     fontFamily: FontFamily.extrabold,
     fontSize: 15.5,
+  },
+  groupMemberRow: {
+    borderRadius: Radii.inner,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  groupMemberCol: {
+    flex: 1,
+    gap: 2,
   },
 });

@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 
-import { FontFamily, IosShadow, Radii } from '@/constants/theme';
+import { FontFamily, IosShadow } from '@/constants/theme';
 import { useTheme, useThemeMode } from '@/hooks/use-theme';
 
 interface ThemeToggleButtonProps {
@@ -20,18 +20,21 @@ export function ThemeToggleButton({
   const { isDark, setPreference } = useThemeMode();
 
   const isHero = variant === 'hero';
+  // Frosted Sky-tinted circular pills with colored sun/moon icons
   const bgColor = isHero
     ? isDark
-      ? theme.backgroundElement
-      : 'rgba(255, 255, 255, 0.96)'
+      ? 'rgba(22, 35, 52, 0.88)'
+      : 'rgba(255, 255, 255, 0.88)'
     : theme.cardSolid;
   const borderColor = isHero
     ? isDark
-      ? 'rgba(255, 255, 255, 0.14)'
-      : '#FFFFFF'
+      ? 'rgba(140, 204, 235, 0.28)'
+      : 'rgba(65, 107, 137, 0.18)'
     : theme.border;
-  const iconColor = isHero ? (isDark ? theme.text : '#09090B') : theme.text;
-  const cutoutColor = isHero ? (isDark ? theme.backgroundElement : '#F7F7F8') : theme.cardSolid;
+  const sunColor = '#F5B041';
+  const moonColor = '#416B89';
+  const iconColor = isDark ? sunColor : moonColor;
+  const cutoutColor = bgColor;
 
   const handleToggle = () => {
     setPreference(isDark ? 'light' : 'dark');
@@ -44,7 +47,7 @@ export function ThemeToggleButton({
       style={({ pressed }) => [
         styles.button,
         showLabel ? styles.buttonWithLabel : styles.buttonIconOnly,
-        isHero && IosShadow,
+        !isDark && IosShadow,
         {
           backgroundColor: bgColor,
           borderColor,
@@ -64,15 +67,15 @@ export function ThemeToggleButton({
                   styles.sunRayPair,
                   { transform: [{ rotate: deg }] },
                 ]}>
-                <View style={[styles.sunRayDot, { backgroundColor: iconColor }]} />
-                <View style={[styles.sunRayDot, { backgroundColor: iconColor }]} />
+                <View style={[styles.sunRayDot, { backgroundColor: sunColor }]} />
+                <View style={[styles.sunRayDot, { backgroundColor: sunColor }]} />
               </View>
             ))}
-            <View style={[styles.sunCore, { backgroundColor: iconColor }]} />
+            <View style={[styles.sunCore, { backgroundColor: sunColor }]} />
           </View>
         ) : (
           <View style={styles.moonWrap}>
-            <View style={[styles.moonDisc, { backgroundColor: iconColor }]} />
+            <View style={[styles.moonDisc, { backgroundColor: moonColor }]} />
             <View style={[styles.moonCutout, { backgroundColor: cutoutColor }]} />
           </View>
         )}
@@ -90,7 +93,7 @@ export function ThemeToggleButton({
 const styles = StyleSheet.create({
   button: {
     height: 36,
-    borderRadius: Radii.button,
+    borderRadius: 18,
     borderWidth: 1,
     flexDirection: 'row',
     alignItems: 'center',
@@ -100,7 +103,7 @@ const styles = StyleSheet.create({
     width: 36,
   },
   buttonWithLabel: {
-    paddingHorizontal: 10,
+    paddingHorizontal: 12,
     gap: 6,
   },
   iconBox: {

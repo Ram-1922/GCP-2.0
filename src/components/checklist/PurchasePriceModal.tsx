@@ -1,8 +1,5 @@
 import { useEffect, useState } from 'react';
 import {
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -13,8 +10,8 @@ import {
 
 import { BlueGradientButton } from '@/components/ui/BlueGradientButton';
 import { Icon3D } from '@/components/ui/Icon3D';
-import { FontFamily, IosShadow, Radii, Spacing } from '@/constants/theme';
-import { useKeyboardInset } from '@/hooks/use-keyboard-inset';
+import { KeyboardModalShell } from '@/components/ui/KeyboardModalShell';
+import { FontFamily, Radii, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { ChecklistItem } from '@/types/checklist';
 import { formatItemWeight, formatQuantity } from '@/utils/checklist-helpers';
@@ -33,7 +30,6 @@ export function PurchasePriceModal({
   onMarkUnpurchased,
 }: PurchasePriceModalProps) {
   const theme = useTheme();
-  const keyboardHeight = useKeyboardInset();
   const [priceText, setPriceText] = useState('');
   const [error, setError] = useState<string | null>(null);
 
@@ -72,25 +68,13 @@ export function PurchasePriceModal({
   const weightLabel = weightText ? ` • ${weightText}` : '';
 
   return (
-    <Modal visible={Boolean(item)} transparent animationType="fade" onRequestClose={onClose}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={[
-          styles.backdrop,
-          Platform.OS === 'android' && keyboardHeight > 0 ? { paddingBottom: keyboardHeight } : null,
-        ]}>
-        <View style={styles.backdropDismiss}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
-          <View
-            style={[
-              styles.card,
-              IosShadow,
-              {
-                backgroundColor: theme.cardSolid,
-                borderColor: theme.border,
-              },
-            ]}>
-            <View style={styles.headerRow}>
+    <KeyboardModalShell
+      visible={Boolean(item)}
+      onClose={onClose}
+      maxWidth={410}
+      maxHeightRatio={0.9}
+      cardStyle={styles.cardOverride}>
+      <View style={styles.headerRow}>
               <View style={styles.titleRow}>
                 <Icon3D name="cart" size="sm" tone="terracotta" />
                 <Text style={[styles.title, { color: theme.text }]}>
@@ -127,7 +111,7 @@ export function PurchasePriceModal({
                       if (error) setError(null);
                     }}
                     placeholder={item.inBill ? 'In Bill (or enter amount)' : 'Enter amount'}
-                    placeholderTextColor={theme.textSecondary}
+                    placeholderTextColor={theme.placeholder}
                     keyboardType="decimal-pad"
                     autoFocus={!item.inBill}
                     returnKeyType="done"
@@ -135,9 +119,9 @@ export function PurchasePriceModal({
                     style={[
                       styles.input,
                       {
-                        backgroundColor: theme.inputBg,
+                        backgroundColor: theme.modalInputBg,
                         color: theme.text,
-                        borderColor: error ? theme.danger : theme.border,
+                        borderColor: error ? theme.danger : theme.inputBorder,
                       },
                     ]}
                     accessibilityLabel="Purchase amount"
@@ -148,8 +132,8 @@ export function PurchasePriceModal({
                     style={({ pressed }) => [
                       styles.inBillButton,
                       {
-                        backgroundColor: item.inBill ? theme.secondary : theme.secondaryBg,
-                        borderColor: theme.secondary,
+                        backgroundColor: item.inBill ? theme.primary : theme.lightBlue,
+                        borderColor: item.inBill ? theme.primary : theme.secondaryBorder,
                       },
                       pressed && styles.pressed,
                     ]}
@@ -158,7 +142,7 @@ export function PurchasePriceModal({
                     <Text
                       style={[
                         styles.inBillButtonText,
-                        { color: item.inBill ? theme.secondaryText : theme.secondary },
+                        { color: item.inBill ? theme.primaryText : theme.deepSlate },
                       ]}>
                       In Bill
                     </Text>
@@ -179,10 +163,10 @@ export function PurchasePriceModal({
                   onPress={onClose}
                   style={({ pressed }) => [
                     styles.cancelButton,
-                    { backgroundColor: theme.backgroundElement, borderColor: theme.border },
+                    { backgroundColor: theme.lightBlue, borderColor: theme.secondaryBorder },
                     pressed && styles.pressed,
                   ]}>
-                  <Text style={[styles.buttonText, { color: theme.text }]}>Cancel</Text>
+                  <Text style={[styles.buttonText, { color: theme.deepSlate }]}>Cancel</Text>
                 </Pressable>
 
                 <BlueGradientButton
@@ -204,39 +188,21 @@ export function PurchasePriceModal({
                   }}
                   style={({ pressed }) => [
                     styles.unpurchaseButton,
-                    { borderColor: theme.border, backgroundColor: theme.dangerBg },
+                    { borderColor: theme.danger, backgroundColor: theme.dangerBg },
                     pressed && styles.pressed,
                   ]}>
-                  <Text style={[styles.unpurchaseText, { color: theme.danger }]}>
+                  <Text style={[styles.unpurchaseText, { color: theme.dangerText }]}>
                     Mark as Not Purchased
                   </Text>
                 </Pressable>
               ) : null}
-            </ScrollView>
-          </View>
-        </View>
-      </KeyboardAvoidingView>
-    </Modal>
+      </ScrollView>
+    </KeyboardModalShell>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.45)',
-  },
-  backdropDismiss: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: Spacing.four,
-  },
-  card: {
-    width: '100%',
-    maxWidth: 410,
-    maxHeight: '88%',
-    borderRadius: Radii.modal,
-    borderWidth: 1,
+  cardOverride: {
     padding: Spacing.four,
     gap: Spacing.three,
   },

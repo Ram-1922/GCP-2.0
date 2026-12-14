@@ -28,15 +28,6 @@ function serializeConnection(conn) {
   return {
     id: String(conn._id),
     status: conn.status,
-    checklistAccessMode: conn.checklistAccessMode || 'all',
-    allowedChecklistIds: Array.isArray(conn.allowedChecklistIds) ? conn.allowedChecklistIds : [],
-    permissions: {
-      canDoAll: Boolean(conn.permissions?.canDoAll),
-      canCreateChecklist: Boolean(conn.permissions?.canCreateChecklist),
-      canAddItems: Boolean(conn.permissions?.canAddItems),
-      canPurchase: conn.permissions?.canPurchase !== false,
-      canViewHistory: Boolean(conn.permissions?.canViewHistory),
-    },
     requester: formatUserPreview(conn.requesterId),
     recipient: formatUserPreview(conn.recipientId),
     createdAt: conn.createdAt ? new Date(conn.createdAt).getTime() : Date.now(),
@@ -61,12 +52,28 @@ router.get('/', async (req, res) => {
 
     const incoming = incomingDocs.map(serializeConnection);
     const outgoing = outgoingDocs.map(serializeConnection);
-    const accessibleWorkspaces = outgoing.filter((conn) => conn.status === 'approved');
+
+    const seenMemberIds = new Set();
+    const connectedMembers = [];
+
+    for (const conn of [...incoming, ...outgoing]) {
+      if (conn.status !== 'approved') continue;
+      const otherUser =
+        conn.requester?.id === String(req.user._id) ? conn.recipient : conn.requester;
+      if (!otherUser || !otherUser.id || seenMemberIds.has(otherUser.id)) continue;
+      seenMemberIds.add(otherUser.id);
+      connectedMembers.push({
+        id: conn.id,
+        connectionId: conn.id,
+        user: otherUser,
+        connectedAt: conn.updatedAt || conn.createdAt,
+      });
+    }
 
     return res.json({
       incoming,
       outgoing,
-      accessibleWorkspaces,
+      connectedMembers,
     });
   } catch (err) {
     console.error('list connections error:', err);
@@ -79,75 +86,83 @@ router.post('/invite', async (req, res) => {
     const connectorCode =
       typeof req.body.connectorCode === 'string'
         ? req.body.connectorCode.trim().toUpperCase()
-        : '';
-    const connectorEmail =
-      typeof req.body.connectorEmail === 'string'
-        ? req.body.connectorEmail.trim().toLowerCase()
-        : '';
+        : typeof req.body.userCode === 'string'
+          ? req.body.userCode.trim().toUpperCase()
+          : '';
 
-    if (!connectorCode || !connectorEmail) {
+    if (!connectorCode) {
       return res.status(400).json({
-        error: 'Both the connector User ID and Email address are required.',
+        error: 'Please enter the User ID (e.g., SK-ABC123) to connect.',
       });
     }
 
-    const targetUser = await User.findOne({
-      userCode: connectorCode,
-      email: connectorEmail,
-    })
+    const targetUser = await User.findOne({ userCode: connectorCode })
       .select('_id')
       .lean();
 
     if (!targetUser) {
       return res.status(404).json({
-        error: 'No user found matching both that User ID and Email address.',
+        error: `No user found with ID "${connectorCode}".`,
       });
     }
 
     if (String(targetUser._id) === String(req.user._id)) {
       return res.status(400).json({
-        error: 'You cannot send a connection invite to yourself.',
+        error: 'You cannot send a connection request to yourself.',
       });
     }
 
-    const existing = await Connection.findOne({
-      requesterId: req.user._id,
-      recipientId: targetUser._id,
-    });
+    const [directExisting, reverseExisting] = await Promise.all([
+      Connection.findOne({
+        requesterId: req.user._id,
+        recipientId: targetUser._id,
+      }),
+      Connection.findOne({
+        requesterId: targetUser._id,
+        recipientId: req.user._id,
+      }),
+    ]);
 
-    if (existing) {
-      if (existing.status === 'pending') {
-        return res.status(409).json({
-          error: 'An invite to this user is already pending approval.',
-        });
-      }
-      if (existing.status === 'approved') {
-        return res.status(409).json({
-          error: 'You are already connected with this user.',
-        });
-      }
-      existing.status = 'pending';
-      await existing.save();
-      await existing.populate([
+    if (directExisting?.status === 'approved' || reverseExisting?.status === 'approved') {
+      return res.status(409).json({
+        error: 'You are already connected with this user.',
+      });
+    }
+
+    if (directExisting?.status === 'pending') {
+      return res.status(409).json({
+        error: 'A connection request to this user is already pending approval.',
+      });
+    }
+
+    // If the other user already sent us a pending invite, auto-approve so both are connected!
+    if (reverseExisting?.status === 'pending') {
+      reverseExisting.status = 'approved';
+      await reverseExisting.save();
+      await reverseExisting.populate([
         { path: 'requesterId', select: USER_PREVIEW_FIELDS },
         { path: 'recipientId', select: USER_PREVIEW_FIELDS },
       ]);
-      return res.status(200).json({ connection: serializeConnection(existing) });
+      return res.status(200).json({
+        connection: serializeConnection(reverseExisting),
+        autoApproved: true,
+      });
+    }
+
+    if (directExisting) {
+      directExisting.status = 'pending';
+      await directExisting.save();
+      await directExisting.populate([
+        { path: 'requesterId', select: USER_PREVIEW_FIELDS },
+        { path: 'recipientId', select: USER_PREVIEW_FIELDS },
+      ]);
+      return res.status(200).json({ connection: serializeConnection(directExisting) });
     }
 
     const created = await Connection.create({
       requesterId: req.user._id,
       recipientId: targetUser._id,
       status: 'pending',
-      checklistAccessMode: 'all',
-      allowedChecklistIds: [],
-      permissions: {
-        canDoAll: false,
-        canCreateChecklist: false,
-        canAddItems: false,
-        canPurchase: true,
-        canViewHistory: false,
-      },
     });
 
     await created.populate([
@@ -158,11 +173,11 @@ router.post('/invite', async (req, res) => {
     return res.status(201).json({ connection: serializeConnection(created) });
   } catch (err) {
     console.error('send invite error:', err);
-    return res.status(500).json({ error: 'Failed to send connection invite.' });
+    return res.status(500).json({ error: 'Failed to send connection request.' });
   }
 });
 
-router.patch('/:connectionId/configure', async (req, res) => {
+async function handleRespond(req, res) {
   try {
     if (!mongoose.isValidObjectId(req.params.connectionId)) {
       return res.status(400).json({ error: 'Invalid connection ID.' });
@@ -170,36 +185,16 @@ router.patch('/:connectionId/configure', async (req, res) => {
 
     const conn = await Connection.findById(req.params.connectionId);
     if (!conn) {
-      return res.status(404).json({ error: 'Connection invite not found.' });
+      return res.status(404).json({ error: 'Connection request not found.' });
     }
 
     if (String(conn.recipientId) !== String(req.user._id)) {
-      return res.status(403).json({ error: 'Only the invite recipient can configure this connection.' });
+      return res.status(403).json({ error: 'Only the recipient can respond to this request.' });
     }
 
-    const { status, checklistAccessMode, allowedChecklistIds, permissions } = req.body;
-
+    const { status } = req.body;
     if (status === 'approved' || status === 'rejected' || status === 'pending') {
       conn.status = status;
-    }
-
-    if (checklistAccessMode === 'all' || checklistAccessMode === 'specific') {
-      conn.checklistAccessMode = checklistAccessMode;
-    }
-
-    if (Array.isArray(allowedChecklistIds)) {
-      conn.allowedChecklistIds = allowedChecklistIds.map((id) => String(id));
-    }
-
-    if (permissions && typeof permissions === 'object') {
-      const canDoAll = Boolean(permissions.canDoAll);
-      conn.permissions = {
-        canDoAll,
-        canCreateChecklist: canDoAll ? true : Boolean(permissions.canCreateChecklist),
-        canAddItems: canDoAll ? true : Boolean(permissions.canAddItems),
-        canPurchase: canDoAll ? true : Boolean(permissions.canPurchase),
-        canViewHistory: Boolean(permissions.canViewHistory),
-      };
     }
 
     await conn.save();
@@ -210,10 +205,13 @@ router.patch('/:connectionId/configure', async (req, res) => {
 
     return res.json({ connection: serializeConnection(conn) });
   } catch (err) {
-    console.error('configure connection error:', err);
-    return res.status(500).json({ error: 'Failed to update connection permissions.' });
+    console.error('respond connection error:', err);
+    return res.status(500).json({ error: 'Failed to update connection.' });
   }
-});
+}
+
+router.patch('/:connectionId/configure', handleRespond);
+router.patch('/:connectionId/respond', handleRespond);
 
 router.delete('/:connectionId', async (req, res) => {
   try {

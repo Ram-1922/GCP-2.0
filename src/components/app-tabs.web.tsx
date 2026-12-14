@@ -9,8 +9,8 @@ import {
 } from 'expo-router/ui';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { FontFamily, IosShadow, Radii, Spacing } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
+import { FloatingDockColors, FontFamily, Spacing } from '@/constants/theme';
+import { useTheme, useThemeMode } from '@/hooks/use-theme';
 
 import { MenuButton } from './menu/MenuButton';
 
@@ -47,33 +47,36 @@ export function TabButton({
   ref: _ref,
   ...props
 }: TabTriggerSlotProps & { icon?: ImageSource }) {
-  const theme = useTheme();
+  const { isDark } = useThemeMode();
+  const dock = isDark ? FloatingDockColors.dark : FloatingDockColors.light;
 
   return (
     <Pressable {...props} style={({ pressed }) => pressed && styles.pressed}>
       <View
         style={[
           styles.tabButtonView,
-          {
-            backgroundColor: isFocused ? theme.tabBarActiveBg : theme.tabBarIdleBg,
-            borderColor: isFocused ? theme.tabBarActiveBorder : theme.tabBarIdleBorder,
+          isFocused && {
+            backgroundColor: dock.activePillBg,
+            borderColor: dock.activePillBorder,
+            borderWidth: 1,
           },
         ]}>
         {icon ? (
-          <View
+          <Image
+            source={icon}
+            contentFit="contain"
             style={[
-              styles.tabIconBadge,
-              isFocused ? styles.tabIconBadgeActive : styles.tabIconBadgeIdle,
-            ]}>
-            <Image source={icon} contentFit="contain" style={styles.tabIconImage} />
-          </View>
+              styles.tabIconImage,
+              !isFocused && styles.tabIconInactive,
+            ]}
+          />
         ) : null}
         <Text
           style={[
             styles.tabButtonText,
             {
-              color: isFocused ? theme.tabBarActiveText : theme.tabBarText,
-              fontFamily: isFocused ? FontFamily.bold : FontFamily.medium,
+              color: isFocused ? dock.activeText : dock.inactiveText,
+              fontFamily: isFocused ? FontFamily.bold : FontFamily.semibold,
             },
           ]}>
           {children}
@@ -85,28 +88,29 @@ export function TabButton({
 
 export function CustomTabList(props: TabListProps) {
   const theme = useTheme();
+  const { isDark } = useThemeMode();
+  const dock = isDark ? FloatingDockColors.dark : FloatingDockColors.light;
 
   return (
     <View {...props} style={styles.tabListContainer}>
       <View
         style={[
           styles.innerContainer,
-          IosShadow,
           {
-            backgroundColor: theme.tabBarBg,
-            borderBottomColor: theme.tabBarBorder,
+            backgroundColor: dock.background,
+            borderBottomColor: dock.border,
           },
         ]}>
         <View style={styles.brandGroup}>
-          <View style={styles.brandBadge}>
+          <View style={[styles.brandBadge, { borderColor: theme.border, borderWidth: 1 }]}>
             <Image source={APP_LOGO} style={styles.brandLogo} contentFit="contain" />
           </View>
-          <Text style={[styles.brandText, { color: '#FFFFFF' }]}>GCP-2.0</Text>
+          <Text style={[styles.brandText, { color: theme.text }]}>GCP-2.0</Text>
         </View>
 
         <View style={styles.tabsGroup}>
           {props.children}
-          <MenuButton variant="hero" />
+          <MenuButton variant="surface" />
         </View>
       </View>
     </View>
@@ -120,8 +124,6 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     width: '100%',
-    paddingHorizontal: 0,
-    paddingTop: 0,
     flexDirection: 'row',
     zIndex: 10,
   },
@@ -129,8 +131,6 @@ const styles = StyleSheet.create({
     width: '100%',
     paddingVertical: 8,
     paddingHorizontal: 14,
-    borderRadius: 0,
-    borderWidth: 0,
     borderBottomWidth: 1,
     flexDirection: 'row',
     alignItems: 'center',
@@ -148,15 +148,15 @@ const styles = StyleSheet.create({
   brandBadge: {
     width: 30,
     height: 30,
-    borderRadius: 7,
+    borderRadius: 8,
     backgroundColor: '#FFFFFF',
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
   },
   brandLogo: {
-    width: 26,
-    height: 26,
+    width: 24,
+    height: 24,
   },
   brandText: {
     fontFamily: FontFamily.extrabold,
@@ -168,36 +168,22 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   pressed: {
-    opacity: 0.75,
+    opacity: 0.78,
   },
   tabButtonView: {
     paddingVertical: 6,
     paddingHorizontal: 12,
-    borderRadius: Radii.button,
-    borderWidth: 1,
+    borderRadius: 999,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 7,
   },
-  tabIconBadge: {
-    width: 24,
-    height: 24,
-    borderRadius: 7,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  tabIconBadgeActive: {
-    backgroundColor: '#FFFFFF',
-    borderColor: 'rgba(9, 9, 11, 0.14)',
-  },
-  tabIconBadgeIdle: {
-    backgroundColor: 'rgba(255, 255, 255, 0.92)',
-    borderColor: 'rgba(255, 255, 255, 0.96)',
-  },
   tabIconImage: {
-    width: 18,
-    height: 18,
+    width: 19,
+    height: 19,
+  },
+  tabIconInactive: {
+    opacity: 0.72,
   },
   tabButtonText: {
     fontSize: 13,

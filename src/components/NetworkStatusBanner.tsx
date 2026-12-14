@@ -25,6 +25,7 @@ export function NetworkStatusBanner() {
   const {
     bannerMode,
     isChecking,
+    lastLatencyMs,
     pendingSyncCount,
     isSyncingQueue,
     lastSyncedCount,
@@ -60,29 +61,33 @@ export function NetworkStatusBanner() {
     return null;
   }
 
-  let bgColor = '#B91C1C';
+  let bgColor = '#B65353';
   let title = 'No internet connection';
   let subtitle = 'Working in offline mode — changes saved locally';
 
   if (effectiveMode === 'offline') {
-    bgColor = '#B91C1C';
+    bgColor = '#B65353';
     title = 'No internet connection';
     subtitle =
       pendingSyncCount > 0
         ? `Offline mode • ${pendingSyncCount} ${pendingSyncCount === 1 ? 'change' : 'changes'} in queue`
         : 'Working in offline mode — changes saved locally';
   } else if (effectiveMode === 'low') {
-    bgColor = '#B45309';
+    bgColor = '#99712F';
     title = 'Low internet connection';
+    const pingTag =
+      typeof lastLatencyMs === 'number' && lastLatencyMs > 0
+        ? ` (${(lastLatencyMs / 1000).toFixed(1)}s ping)`
+        : '';
     if (isSyncingQueue) {
-      subtitle = `Slow network • Uploading ${pendingSyncCount} queued...`;
+      subtitle = `Slow network${pingTag} • Uploading ${pendingSyncCount} queued...`;
     } else if (pendingSyncCount > 0) {
-      subtitle = `Weak signal • ${pendingSyncCount} ${pendingSyncCount === 1 ? 'change' : 'changes'} in queue`;
+      subtitle = `Weak signal${pingTag} • ${pendingSyncCount} ${pendingSyncCount === 1 ? 'change' : 'changes'} in queue`;
     } else {
-      subtitle = 'Weak signal — changes will auto-queue if dropped';
+      subtitle = `Weak signal${pingTag} — changes will auto-queue if dropped`;
     }
   } else {
-    bgColor = '#15803D';
+    bgColor = '#39765A';
     title = bannerMode === 'hidden' && isSyncingQueue ? 'Syncing offline work' : 'Back online';
     if (isSyncingQueue || pendingSyncCount > 0) {
       subtitle = `Uploading ${pendingSyncCount} queued ${pendingSyncCount === 1 ? 'change' : 'changes'} to database...`;

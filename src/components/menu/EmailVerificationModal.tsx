@@ -1,10 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
   Linking,
-  Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -13,17 +10,18 @@ import {
   View,
 } from 'react-native';
 
+import { BlueGradientButton } from '@/components/ui/BlueGradientButton';
 import { Icon3D } from '@/components/ui/Icon3D';
+import { KeyboardModalShell } from '@/components/ui/KeyboardModalShell';
 import { OtpCodeInput } from '@/components/ui/OtpCodeInput';
-import { FontFamily, IosShadow, Spacing } from '@/constants/theme';
+import { FontFamily, Radii } from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
-import { useKeyboardInset } from '@/hooks/use-keyboard-inset';
-import { useTheme } from '@/hooks/use-theme';
+import { useTheme, useThemeMode } from '@/hooks/use-theme';
 import { confirmEmailVerificationOtp, sendEmailVerificationOtp } from '@/services/api';
 
 export function EmailVerificationModal() {
   const theme = useTheme();
-  const keyboardHeight = useKeyboardInset();
+  const { isDark } = useThemeMode();
   const { user, activeMenuModal, closeMenuModal, setUserProfile } = useAuth();
 
   const visible = activeMenuModal === 'email-verification' && Boolean(user);
@@ -106,40 +104,30 @@ export function EmailVerificationModal() {
   };
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={closeMenuModal}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={[
-          styles.backdrop,
-          Platform.OS === 'android' && keyboardHeight > 0
-            ? { paddingBottom: keyboardHeight + Spacing.two }
-            : null,
-        ]}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={closeMenuModal} />
-        <View
-          style={[
-            styles.card,
-            IosShadow,
-            { backgroundColor: theme.cardSolid, borderColor: theme.border },
-          ]}>
-          <View style={styles.header}>
-            <View style={styles.titleRow}>
-              <Icon3D name="email" size="sm" tone="slate" />
-              <Text style={[styles.title, { color: theme.text }]}>Email Verification</Text>
-            </View>
-            <Pressable
-              onPress={closeMenuModal}
-              style={({ pressed }) => [pressed && styles.pressed]}
-              accessibilityRole="button"
-              accessibilityLabel="Close email verification">
-              <Icon3D name="close" size="sm" tone="stone" />
-            </Pressable>
-          </View>
+    <KeyboardModalShell
+      visible={visible}
+      onClose={closeMenuModal}
+      maxWidth={440}
+      maxHeightRatio={0.88}>
+      <View style={styles.header}>
+        <View style={styles.titleRow}>
+          <Icon3D name="email" size="sm" tone="slate" />
+          <Text style={[styles.title, { color: theme.text }]}>Email Verification</Text>
+        </View>
+        <Pressable
+          onPress={closeMenuModal}
+          style={({ pressed }) => [pressed && styles.pressed]}
+          accessibilityRole="button"
+          accessibilityLabel="Close email verification">
+          <Icon3D name="close" size="sm" tone="stone" />
+        </Pressable>
+      </View>
 
-          <ScrollView
-            showsVerticalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
-            contentContainerStyle={styles.body}>
+      <ScrollView
+        style={styles.scrollArea}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={styles.body}>
             <View
               style={[
                 styles.statusCard,
@@ -179,29 +167,26 @@ export function EmailVerificationModal() {
                   setError(null);
                 }}
                 placeholder="you@example.com"
-                placeholderTextColor={theme.textSecondary}
+                placeholderTextColor={theme.placeholder}
                 keyboardType="email-address"
                 autoCapitalize="none"
                 style={[
                   styles.input,
                   {
-                    backgroundColor: theme.inputBg,
+                    backgroundColor: theme.modalInputBg,
                     color: theme.text,
-                    borderColor: theme.border,
+                    borderColor: theme.inputBorder,
                   },
                 ]}
               />
             </View>
 
             {!otpSent ? (
-              <Pressable
+              <BlueGradientButton
                 disabled={loading}
                 onPress={handleSendOtp}
-                style={({ pressed }) => [
-                  styles.primaryBtn,
-                  { backgroundColor: theme.primary },
-                  (pressed || loading) && styles.pressed,
-                ]}>
+                height={46}
+                borderRadius={Radii.button}>
                 {loading ? (
                   <ActivityIndicator color={theme.primaryText} />
                 ) : (
@@ -211,7 +196,7 @@ export function EmailVerificationModal() {
                       : 'Send Verification OTP'}
                   </Text>
                 )}
-              </Pressable>
+              </BlueGradientButton>
             ) : (
               <View style={styles.otpVerifyCol}>
                 <Text style={[styles.label, { color: theme.textSecondary }]}>
@@ -233,7 +218,7 @@ export function EmailVerificationModal() {
                       styles.devOtpPill,
                       { backgroundColor: theme.primaryBg, borderColor: theme.primary },
                     ]}>
-                    <Text style={[styles.devOtpText, { color: theme.primary }]}>
+                    <Text style={[styles.devOtpText, { color: theme.deepSlate }]}>
                       Test OTP: {devOtp} (Tap to fill)
                     </Text>
                   </Pressable>
@@ -253,18 +238,22 @@ export function EmailVerificationModal() {
                     onPress={handleSendOtp}
                     style={[
                       styles.secondaryBtn,
-                      { backgroundColor: theme.inputBg, borderColor: theme.border },
+                      { backgroundColor: theme.lightBlue, borderColor: theme.secondaryBorder },
                     ]}>
-                    <Text style={[styles.secondaryBtnText, { color: theme.text }]}>Resend</Text>
+                    <Text style={[styles.secondaryBtnText, { color: theme.deepSlate }]}>Resend</Text>
                   </Pressable>
                   <Pressable
                     disabled={loading}
                     onPress={handleVerifyOtp}
                     style={[styles.verifyConfirmBtn, { backgroundColor: theme.success }]}>
                     {loading ? (
-                      <ActivityIndicator color="#FFFFFF" />
+                      <ActivityIndicator color={isDark ? '#101820' : '#FFFFFF'} />
                     ) : (
-                      <Text style={[styles.primaryBtnText, { color: '#FFFFFF' }]}>
+                      <Text
+                        style={[
+                          styles.primaryBtnText,
+                          { color: isDark ? '#101820' : '#FFFFFF' },
+                        ]}>
                         Verify Email OTP
                       </Text>
                     )}
@@ -277,29 +266,15 @@ export function EmailVerificationModal() {
               <Text style={[styles.statusText, { color: theme.success }]}>{statusMsg}</Text>
             ) : null}
             {error ? <Text style={[styles.errorText, { color: theme.danger }]}>{error}</Text> : null}
-          </ScrollView>
-        </View>
-      </KeyboardAvoidingView>
-    </Modal>
+      </ScrollView>
+    </KeyboardModalShell>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.5)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: Spacing.three,
-  },
-  card: {
-    width: '100%',
-    maxWidth: 440,
-    maxHeight: '85%',
-    borderRadius: 14,
-    borderWidth: 1,
-    padding: Spacing.three,
-    gap: 12,
+  scrollArea: {
+    flexGrow: 0,
+    flexShrink: 1,
   },
   header: {
     flexDirection: 'row',
@@ -320,7 +295,7 @@ const styles = StyleSheet.create({
     paddingBottom: 8,
   },
   statusCard: {
-    borderRadius: 10,
+    borderRadius: Radii.inner,
     borderWidth: 1,
     padding: 12,
     flexDirection: 'row',
@@ -351,17 +326,11 @@ const styles = StyleSheet.create({
   },
   input: {
     height: 46,
-    borderRadius: 9,
+    borderRadius: Radii.input,
     borderWidth: 1,
     paddingHorizontal: 14,
     fontFamily: FontFamily.medium,
     fontSize: 15,
-  },
-  primaryBtn: {
-    height: 46,
-    borderRadius: 9,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   primaryBtnText: {
     fontFamily: FontFamily.bold,
@@ -371,7 +340,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   devOtpPill: {
-    borderRadius: 8,
+    borderRadius: Radii.badge,
     borderWidth: 1,
     paddingVertical: 8,
     paddingHorizontal: 10,
@@ -396,7 +365,7 @@ const styles = StyleSheet.create({
   secondaryBtn: {
     flex: 1,
     height: 44,
-    borderRadius: 9,
+    borderRadius: Radii.button,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
@@ -408,7 +377,7 @@ const styles = StyleSheet.create({
   verifyConfirmBtn: {
     flex: 1.5,
     height: 44,
-    borderRadius: 9,
+    borderRadius: Radii.button,
     alignItems: 'center',
     justifyContent: 'center',
   },

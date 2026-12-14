@@ -2,9 +2,6 @@ import { Image } from 'expo-image';
 import { useState } from 'react';
 import {
   FlatList,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -12,8 +9,8 @@ import {
   View,
 } from 'react-native';
 
-import { FontFamily, Radii, Spacing } from '@/constants/theme';
-import { useKeyboardInset } from '@/hooks/use-keyboard-inset';
+import { KeyboardModalShell } from '@/components/ui/KeyboardModalShell';
+import { FontFamily, Radii } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
 const CLOSE_ICON = require('@/assets/images/icons/close.png');
@@ -140,7 +137,6 @@ export function CountryCodeModal({
   onClose,
 }: CountryCodeModalProps) {
   const theme = useTheme();
-  const keyboardHeight = useKeyboardInset();
   const [customCode, setCustomCode] = useState('');
 
   const handleApplyCustom = () => {
@@ -152,28 +148,22 @@ export function CountryCodeModal({
   };
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={[
-          styles.backdrop,
-          Platform.OS === 'android' && keyboardHeight > 0
-            ? { paddingBottom: keyboardHeight + Spacing.two }
-            : null,
-        ]}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
-        <View style={[styles.card, { backgroundColor: theme.cardSolid, borderColor: theme.border }]}>
-          <View style={styles.header}>
+    <KeyboardModalShell
+      visible={visible}
+      onClose={onClose}
+      maxWidth={400}
+      maxHeightRatio={0.82}>
+      <View style={styles.header}>
             <Text style={[styles.title, { color: theme.text }]}>Select Country Code</Text>
             <Pressable
               onPress={onClose}
-              style={[styles.closeBtn, { backgroundColor: theme.backgroundElement }]}
+              style={[styles.closeBtn, { backgroundColor: theme.lightBlue }]}
               accessibilityRole="button"
               accessibilityLabel="Close country code picker">
               <Image
                 source={CLOSE_ICON}
                 contentFit="contain"
-                tintColor={theme.text}
+                tintColor={theme.deepSlate}
                 style={{ width: 15, height: 15 }}
               />
             </Pressable>
@@ -184,15 +174,15 @@ export function CountryCodeModal({
               value={customCode}
               onChangeText={(v) => setCustomCode(v.replace(/[^\d+]/g, ''))}
               placeholder="Custom code (e.g. +49)"
-              placeholderTextColor={theme.textSecondary}
+              placeholderTextColor={theme.placeholder}
               keyboardType="phone-pad"
               maxLength={5}
               style={[
                 styles.customInput,
                 {
-                  backgroundColor: theme.inputBg,
+                  backgroundColor: theme.modalInputBg,
                   color: theme.text,
-                  borderColor: theme.border,
+                  borderColor: theme.inputBorder,
                 },
               ]}
             />
@@ -252,29 +242,11 @@ export function CountryCodeModal({
               );
             }}
           />
-        </View>
-      </KeyboardAvoidingView>
-    </Modal>
+    </KeyboardModalShell>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.5)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: Spacing.three,
-  },
-  card: {
-    width: '100%',
-    maxWidth: 400,
-    maxHeight: '78%',
-    borderRadius: Radii.modal,
-    borderWidth: 1,
-    padding: Spacing.three,
-    gap: 12,
-  },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -316,7 +288,8 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
   list: {
-    maxHeight: 340,
+    flexGrow: 0,
+    flexShrink: 1,
   },
   sep: {
     height: StyleSheet.hairlineWidth,

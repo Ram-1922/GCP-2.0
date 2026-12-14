@@ -1,8 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -13,8 +10,8 @@ import {
 
 import { BlueGradientButton } from '@/components/ui/BlueGradientButton';
 import { Icon3D } from '@/components/ui/Icon3D';
-import { FontFamily, IosShadow, Radii, Spacing } from '@/constants/theme';
-import { useKeyboardInset } from '@/hooks/use-keyboard-inset';
+import { KeyboardModalShell } from '@/components/ui/KeyboardModalShell';
+import { FontFamily, Radii, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { Checklist } from '@/types/checklist';
 import {
@@ -41,7 +38,6 @@ export function FinishChecklistModal({
   onConfirmFinish,
 }: FinishChecklistModalProps) {
   const theme = useTheme();
-  const keyboardHeight = useKeyboardInset();
   const [amounts, setAmounts] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
 
@@ -103,25 +99,13 @@ export function FinishChecklistModal({
   };
 
   return (
-    <Modal visible={Boolean(checklist)} transparent animationType="fade" onRequestClose={onClose}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={[
-          styles.backdrop,
-          Platform.OS === 'android' && keyboardHeight > 0 ? { paddingBottom: keyboardHeight } : null,
-        ]}>
-        <View style={styles.backdropDismiss}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
-          <View
-            style={[
-              styles.card,
-              IosShadow,
-              {
-                backgroundColor: theme.cardSolid,
-                borderColor: theme.border,
-              },
-            ]}>
-            <View style={styles.headerRow}>
+    <KeyboardModalShell
+      visible={Boolean(checklist)}
+      onClose={onClose}
+      maxWidth={430}
+      maxHeightRatio={0.9}
+      cardStyle={styles.cardOverride}>
+      <View style={styles.headerRow}>
               <View style={styles.titleRow}>
                 <Icon3D name="receipt" size="sm" tone="terracotta" />
                 <View style={styles.titleCol}>
@@ -139,7 +123,7 @@ export function FinishChecklistModal({
             </View>
 
             <Text style={[styles.helperCopy, { color: theme.textSecondary }]}>
-              Enter the overall bill amount for each category that has "In Bill" items. It will be
+              Enter the overall bill amount for each category that has &quot;In Bill&quot; items. It will be
               deducted from your remaining budget.
             </Text>
 
@@ -162,7 +146,7 @@ export function FinishChecklistModal({
                     style={[
                       styles.categoryBox,
                       {
-                        backgroundColor: theme.inputBg,
+                        backgroundColor: theme.elevatedSurface,
                         borderColor: theme.border,
                       },
                     ]}>
@@ -170,8 +154,8 @@ export function FinishChecklistModal({
                       <Text style={[styles.categoryName, { color: theme.text }]}>
                         {group.category}
                       </Text>
-                      <View style={[styles.countPill, { backgroundColor: theme.secondaryBg }]}>
-                        <Text style={[styles.countPillText, { color: theme.secondary }]}>
+                      <View style={[styles.countPill, { backgroundColor: theme.lightBlue }]}>
+                        <Text style={[styles.countPillText, { color: theme.deepSlate }]}>
                           {group.count} In Bill
                         </Text>
                       </View>
@@ -189,14 +173,14 @@ export function FinishChecklistModal({
                         if (error) setError(null);
                       }}
                       placeholder={`Overall ${group.category} bill amount`}
-                      placeholderTextColor={theme.textSecondary}
+                      placeholderTextColor={theme.placeholder}
                       keyboardType="decimal-pad"
                       style={[
                         styles.input,
                         {
-                          backgroundColor: theme.cardSolid,
+                          backgroundColor: theme.modalInputBg,
                           color: theme.text,
-                          borderColor: theme.border,
+                          borderColor: theme.inputBorder,
                         },
                       ]}
                       accessibilityLabel={`Overall In Bill amount for ${group.category}`}
@@ -209,7 +193,7 @@ export function FinishChecklistModal({
                 style={[
                   styles.summaryCard,
                   {
-                    backgroundColor: theme.backgroundElement,
+                    backgroundColor: theme.elevatedSurface,
                     borderColor: theme.border,
                   },
                 ]}>
@@ -233,7 +217,7 @@ export function FinishChecklistModal({
                   <Text style={[styles.summaryLabel, { color: theme.textSecondary }]}>
                     Category In-Bill Total
                   </Text>
-                  <Text style={[styles.summaryValue, { color: theme.secondary }]}>
+                  <Text style={[styles.summaryValue, { color: theme.deepSlate }]}>
                     {formatPrice(liveInBillTotal)}
                   </Text>
                 </View>
@@ -260,10 +244,10 @@ export function FinishChecklistModal({
                 onPress={onClose}
                 style={({ pressed }) => [
                   styles.cancelBtn,
-                  { backgroundColor: theme.backgroundElement, borderColor: theme.border },
+                  { backgroundColor: theme.lightBlue, borderColor: theme.secondaryBorder },
                   pressed && styles.pressed,
                 ]}>
-                <Text style={[styles.btnText, { color: theme.text }]}>Cancel</Text>
+                <Text style={[styles.btnText, { color: theme.deepSlate }]}>Cancel</Text>
               </Pressable>
 
               <BlueGradientButton
@@ -276,31 +260,13 @@ export function FinishChecklistModal({
                   Finish Checklist
                 </Text>
               </BlueGradientButton>
-            </View>
-          </View>
-        </View>
-      </KeyboardAvoidingView>
-    </Modal>
+      </View>
+    </KeyboardModalShell>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.45)',
-  },
-  backdropDismiss: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: Spacing.three,
-  },
-  card: {
-    width: '100%',
-    maxWidth: 430,
-    maxHeight: '88%',
-    borderRadius: Radii.modal,
-    borderWidth: 1,
+  cardOverride: {
     padding: Spacing.three + 4,
     gap: 12,
   },
